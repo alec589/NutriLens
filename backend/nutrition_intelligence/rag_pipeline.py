@@ -1,7 +1,7 @@
-from retriever import retrieve
-from llm import generate_response
+from .retriever import retrieve
+from .llm import generate_response
 import json
-from validator import validate_response
+from .validator import validate_response
 
 # construct prompt
 def build_prompt(question, food_log):

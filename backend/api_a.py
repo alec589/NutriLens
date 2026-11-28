@@ -3,15 +3,19 @@
 import base64
 import io
 import os
+from pathlib import Path
+from threading import Lock
 from typing import Any, Optional
 
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, render_template, request, send_file
 from pydantic import ValidationError
 
 from backend.food_recognition.service import FoodRecognitionService, get_recognition_service
 from backend.meal_logging.meal_store import MealStore, get_meal_store
 from backend.meal_logging.nutrition_db import NutritionDB, get_nutrition_db
 from backend.meal_logging.schemas import ConfirmedFoodItemInput, SaveMealRequest, UpdateMealRequest
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 def create_app(
@@ -20,18 +24,25 @@ def create_app(
     meal_store: Optional[MealStore] = None,
 ) -> Flask:
     """Create and configure the Member A Flask application."""
-    app = Flask(__name__)
+    app = Flask(
+        __name__,
+        template_folder=str(PROJECT_ROOT / "templates"),
+        static_folder=str(PROJECT_ROOT / "static"),
+    )
     app.config["JSON_AS_ASCII"] = False
 
     db = nutrition_db or get_nutrition_db()
     store = meal_store or get_meal_store()
     recognizer = recognition_service or get_recognition_service()
+    image_model = None
+    image_lock = Lock()
 
     @app.after_request
     def _add_cors_headers(response):
-        response.headers["Access-Control-Allow-Origin"] = "*"
-        response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
-        response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
+        if request.path not in {"/api/v1/recommendations", "/api/v1/meal-image"}:
+            response.headers["Access-Control-Allow-Origin"] = "*"
+            response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
+            response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
         return response
 
     @app.errorhandler(ValidationError)
@@ -41,6 +52,71 @@ def create_app(
     @app.errorhandler(ValueError)
     def _handle_value_error(err: ValueError):
         return jsonify({"error": "bad_request", "message": str(err)}), 400
+
+    @app.get("/")
+    def homepage():
+        return render_template("index.html")
+
+    @app.get("/assets/tofu-rice-bowl.webp")
+    def hero_photo():
+        return send_file(PROJECT_ROOT / "assets" / "tofu-rice-bowl.webp", mimetype="image/webp")
+
+    @app.post("/api/v1/recommendations")
+    def recommend_meal():
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            raise ValueError("A JSON object is required.")
+        question = payload.get("question")
+        food_log = payload.get("food_log", "")
+        if not isinstance(question, str) or not 1 <= len(question.strip()) <= 1500:
+            raise ValueError("Enter a question between 1 and 1500 characters.")
+        if not isinstance(food_log, str) or len(food_log) > 6000:
+            raise ValueError("Keep the food log under 6000 characters.")
+        try:
+            from backend.nutrition_intelligence.rag_pipeline import run_rag
+
+            return jsonify(run_rag(question.strip(), food_log.strip()))
+        except ImportError as error:
+            if error.name == "config" or (error.name == "OPENAI_API_KEY" and error.path):
+                return jsonify(message="Set OPENAI_API_KEY in config.py to enable recommendations."), 503
+            app.logger.exception("Recommendation dependencies unavailable")
+            return jsonify(message="Install the recommendation dependencies listed in the README."), 503
+        except Exception:
+            app.logger.exception("Meal recommendation failed")
+            return jsonify(message="Could not generate a recommendation. Try again."), 502
+
+    @app.post("/api/v1/meal-image")
+    def meal_image():
+        nonlocal image_model
+        payload = request.get_json(silent=True)
+        prompt = payload.get("image_prompt") if isinstance(payload, dict) else None
+        if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 3000:
+            raise ValueError("Provide an image description between 1 and 3000 characters.")
+
+        try:
+            from backend.meal_generation.diffusion import generate_meal_image, load_image_model
+
+            with image_lock:
+                if image_model is None:
+                    image_model = load_image_model()
+                image = generate_meal_image(prompt.strip(), image_model)
+            output = io.BytesIO()
+            image.save(output, format="PNG")
+            output.seek(0)
+            return send_file(output, mimetype="image/png", max_age=0)
+        except ImportError:
+            app.logger.exception("Image generation dependencies unavailable")
+            return jsonify(message="Install the image generation dependencies listed in the README."), 503
+        except Exception:
+            app.logger.exception("Meal image generation failed")
+            return jsonify(message="Could not generate the meal image. Try again."), 502
+
+    @app.get("/api/v1/nutrition/catalog")
+    def nutrition_catalog():
+        return jsonify([
+            {"key": entry.key, "name_en": entry.name_en, "default_serving_g": entry.default_serving_g}
+            for entry in db.list_all()
+        ])
 
     @app.route("/api/v1/health", methods=["GET"])
     def health():

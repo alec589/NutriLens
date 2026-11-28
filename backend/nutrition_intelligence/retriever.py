@@ -1,5 +1,5 @@
-from embedding import get_embedding
-from knowledge_base import nutrition_knowledge
+from .embedding import get_embedding
+from .knowledge_base import nutrition_knowledge
 from sklearn.metrics.pairwise import cosine_similarity
 
 document_embeddings = get_embedding(nutrition_knowledge)
