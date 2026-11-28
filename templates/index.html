@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Identify a meal from a photo, estimate nutrition, and visualize a meal recommendation.">
+    <title>NutriLens</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="{{ url_for('static', filename='script.js') }}" defer></script>
+</head>
+<body>
+<div class="shell">
+    <nav class="nl-nav" aria-label="Main navigation">
+        <span class="nl-brand"><span class="nl-brand-mark" aria-hidden="true">◉</span>NutriLens</span>
+        <div class="nl-links">
+            <a href="#meal-analysis">Photo Analysis</a>
+            <a href="#meal-recommendation">Meal Recommendations</a>
+        </div>
+    </nav>
+    <section class="nl-hero">
+        <div>
+            <div class="nl-kicker">AI Food Recognition &amp; Nutrition</div>
+            <h1>Snap your meal.<span>See what’s on your plate.</span></h1>
+            <p>Upload a meal photo, confirm the dish, and see estimated calories, protein, carbs, and fat for your portion.</p>
+            <a class="nl-cta" href="#meal-analysis">Upload a photo</a>
+        </div>
+        <figure class="nl-example">
+            <img src="{{ url_for('hero_photo') }}" alt="A rice bowl with golden tofu and broccoli">
+            <figcaption><strong>Tofu rice bowl</strong><span>Sample meal photo</span></figcaption>
+        </figure>
+    </section>
+    <main>
+        <section class="nl-section" id="meal-analysis">
+            <h2>Analyze your meal</h2>
+            <p>Choose a photo to identify your dish and estimate nutrition for your portion.</p>
+            <form id="photo-form" class="drop-zone">
+                <label for="meal-photo">Choose or drop a meal photo</label>
+                <input id="meal-photo" type="file" accept=".jpg,.jpeg,.png,.webp" required>
+                <div><button class="nl-cta" type="submit" disabled>Identify food</button></div>
+            </form>
+            <p id="photo-status" class="status" role="status"></p>
+            <div class="grid" id="photo-result" hidden>
+                <div class="panel"><img id="photo-preview" alt="Your uploaded meal"></div>
+                <div class="panel">
+                    <label for="dish">Confirm or change the dish</label>
+                    <select id="dish"></select>
+                    <label for="grams">Portion (grams)</label>
+                    <input id="grams" type="number" min="1" step="any" value="100">
+                    <div id="nutrition-result" aria-live="polite" hidden>
+                        <dl class="metrics">
+                            <div><dt>Calories</dt><dd id="calories"></dd></div>
+                            <div><dt>Protein</dt><dd id="protein"></dd></div>
+                            <div><dt>Carbs</dt><dd id="carbs"></dd></div>
+                            <div><dt>Fat</dt><dd id="fat"></dd></div>
+                        </dl>
+                        <small>Estimates based on the selected dish and portion.</small>
+                    </div>
+                    <p id="nutrition-status" class="status" role="status"></p>
+                </div>
+            </div>
+        </section>
+
+        <section class="nl-section" id="meal-recommendation">
+            <h2>Meal recommendations</h2>
+            <form id="recommendation-form" class="panel">
+                <label for="question">What would you like to eat?</label>
+                <textarea id="question" rows="2" maxlength="1500" required placeholder="Suggest a high-protein vegetarian dinner"></textarea>
+                <label for="food-log">Recent meals or dietary preferences (optional)</label>
+                <textarea id="food-log" rows="2" maxlength="6000"></textarea>
+                <button class="nl-cta" type="submit">Get a recommendation</button>
+            </form>
+            <p id="recommendation-status" class="status" role="status"></p>
+            <div class="grid">
+                <article class="panel">
+                    <p id="recommendation-source">Sample recommendation</p>
+                    <h3 id="meal-name"></h3>
+                    <h4>Ingredients</h4>
+                    <ul id="ingredients"></ul>
+                    <h4>Nutrition advice</h4>
+                    <p id="nutrition-advice"></p>
+                </article>
+                <section class="panel">
+                    <h3>Meal image</h3>
+                    <img id="generated-image" alt="Generated preview of the recommended meal" hidden>
+                    <button class="nl-cta" id="generate-image" type="button">Generate meal image</button>
+                    <p id="image-status" class="status" role="status"></p>
+                </section>
+            </div>
+        </section>
+    </main>
+</div>
+</body>
+</html>
