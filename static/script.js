@@ -119,7 +119,11 @@ coachForm.addEventListener("submit", async (event) => {
 
 const photoForm = byId("photo-form");
 const photoInput = byId("meal-photo");
-const identifyButton = photoForm.querySelector("button");
+const analyzeButton = byId("analyze-ingredients");
+const identifyButton = byId("identify-dish");
+const ingredientForm = byId("ingredient-form");
+const ingredientRows = byId("ingredient-rows");
+const ingredientBreakdown = byId("ingredient-breakdown");
 const dish = byId("dish");
 const grams = byId("grams");
 let selectedPhoto;
@@ -127,11 +131,16 @@ let photoUrl;
 let photoVersion = 0;
 let nutritionVersion = 0;
 
+function setPhotoButtonsDisabled(disabled) {
+    analyzeButton.disabled = disabled;
+    identifyButton.disabled = disabled;
+}
+
 function selectPhoto(file) {
     photoVersion++;
     nutritionVersion++;
     selectedPhoto = undefined;
-    identifyButton.disabled = true;
+    setPhotoButtonsDisabled(true);
     byId("photo-result").hidden = true;
     byId("nutrition-result").hidden = true;
     status("photo-status");
@@ -150,7 +159,7 @@ function selectPhoto(file) {
         return;
     }
     selectedPhoto = file;
-    identifyButton.disabled = false;
+    setPhotoButtonsDisabled(false);
     photoUrl = URL.createObjectURL(file);
     byId("photo-preview").src = photoUrl;
     status("photo-status", `Selected: ${file.name}`);
@@ -173,19 +182,128 @@ photoForm.addEventListener("drop", (event) => {
     selectPhoto(file);
 });
 
+function addIngredient(name = "") {
+    const row = document.createElement("div");
+    row.className = "ingredient-row";
+    const food = document.createElement("input");
+    food.type = "text";
+    food.maxLength = 100;
+    food.placeholder = "Food name";
+    food.setAttribute("aria-label", "Food name");
+    food.value = name;
+    const portion = document.createElement("input");
+    portion.type = "number";
+    portion.min = "0";
+    portion.step = "any";
+    portion.placeholder = "Grams";
+    portion.setAttribute("aria-label", "Portion in grams");
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "Remove";
+    remove.addEventListener("click", () => {
+        row.remove();
+        clearIngredientEstimate();
+    });
+    row.append(food, portion, remove);
+    ingredientRows.append(row);
+    return food;
+}
+
+function clearIngredientEstimate() {
+    nutritionVersion++;
+    ingredientBreakdown.hidden = true;
+    status("ingredient-status");
+}
+
+byId("add-ingredient").addEventListener("click", () => {
+    clearIngredientEstimate();
+    addIngredient().focus();
+});
+ingredientRows.addEventListener("input", clearIngredientEstimate);
+
+function nutritionText(value) {
+    return `${value.calories_kcal.toFixed(1)} kcal · ${value.carbs_g.toFixed(1)} g carbs · ${value.protein_g.toFixed(1)} g protein · ${value.fat_g.toFixed(1)} g fat`;
+}
+
+ingredientForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    clearIngredientEstimate();
+    const version = nutritionVersion;
+    const items = [];
+    for (const row of ingredientRows.children) {
+        const [food, portion] = row.querySelectorAll("input");
+        if (!food.value.trim() || !(portion.valueAsNumber > 0)) {
+            showFieldError(!food.value.trim() ? food : portion, "ingredient-status", "Enter a food name and a positive weight for each row.");
+            return;
+        }
+        items.push({food_name: food.value.trim(), grams: portion.valueAsNumber});
+    }
+    if (!items.length) {
+        status("ingredient-status", "Add at least one food.", true);
+        return;
+    }
+    status("ingredient-status", "Calculating nutrition…");
+    try {
+        const response = await post("/api/v1/nutrition/calculate", {items});
+        const result = await response.json();
+        if (version !== nutritionVersion) return;
+        const lines = result.items.map((item) => {
+            const line = document.createElement("li");
+            line.textContent = `${item.name_en} · ${item.grams} g · ${item.calories_kcal.toFixed(1)} kcal`;
+            return line;
+        });
+        ingredientBreakdown.replaceChildren(...lines);
+        ingredientBreakdown.hidden = !lines.length;
+        const missing = result.unmatched_items;
+        if (missing.length) {
+            const partial = lines.length ? `Partial total: ${nutritionText(result.totals)}. ` : "";
+            status("ingredient-status", `${partial}No nutrition data for: ${missing.join(", ")}.`, true);
+            return;
+        }
+        status("ingredient-status", `Estimated total: ${nutritionText(result.totals)}`);
+    } catch (error) {
+        if (version === nutritionVersion) status("ingredient-status", error.message, true);
+    }
+});
+
+async function analyzeIngredients(body, version) {
+    let ingredients = [];
+    let message = "";
+    try {
+        const response = await request("/api/v1/meal-ingredients", {method: "POST", body});
+        ({ingredients} = await response.json());
+        if (!ingredients.length) message = "No foods were suggested. Enter what you ate below.";
+    } catch (error) {
+        message = error.message;
+    }
+    if (version !== photoVersion) return;
+    ingredientRows.replaceChildren();
+    clearIngredientEstimate();
+    (ingredients.length ? ingredients : [""]).forEach(addIngredient);
+    ingredientForm.hidden = false;
+    byId("photo-result").hidden = false;
+    status("photo-status", message);
+}
+
 photoForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!selectedPhoto) return;
     const version = ++photoVersion;
     nutritionVersion++;
-    identifyButton.disabled = true;
+    setPhotoButtonsDisabled(true);
     byId("photo-result").hidden = true;
+    byId("single-dish-panel").hidden = true;
+    ingredientForm.hidden = true;
     byId("nutrition-result").hidden = true;
     status("nutrition-status");
     status("photo-status", "Identifying your meal…");
     const body = new FormData();
     body.append("image", selectedPhoto);
     try {
+        if (event.submitter !== identifyButton) {
+            await analyzeIngredients(body, version);
+            return;
+        }
         const [recognition, catalog] = await Promise.all([
             request("/api/v1/recognize?top_k=3", {method: "POST", body})
                 .then((response) => response.json())
@@ -209,13 +327,14 @@ photoForm.addEventListener("submit", async (event) => {
             dish.add(option);
         }
         dish.value = "";
+        byId("single-dish-panel").hidden = false;
         byId("photo-result").hidden = false;
         grams.disabled = true;
         status("photo-status", suggestions.length ? "" : "No suggestions available. Choose a dish manually.");
     } catch (error) {
         if (version === photoVersion) status("photo-status", error.message, true);
     } finally {
-        if (version === photoVersion) identifyButton.disabled = false;
+        if (version === photoVersion) setPhotoButtonsDisabled(false);
     }
 });
 
