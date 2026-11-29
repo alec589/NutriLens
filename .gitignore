@@ -28,3 +28,5 @@ __pycache__/
 *.pyc
 .pytest_cache/
 backend/meal_logging/data/*.db
+
+.venv/

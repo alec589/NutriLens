@@ -1,23 +1,30 @@
-from openai import OpenAI
-from config import OPENAI_API_KEY
+import os
 
-#import API
-client = OpenAI(api_key=OPENAI_API_KEY)
+
+class MissingOpenAIKey(RuntimeError):
+    """The server has no configured OpenAI API key."""
+
 
 def generate_response(prompt):
+    api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if not api_key:
+        try:
+            import config
+        except ModuleNotFoundError as error:
+            if error.name != "config":
+                raise
+        else:
+            api_key = str(getattr(config, "OPENAI_API_KEY", "") or "").strip()
 
-    response = client.responses.create(
-        model="gpt-5.5",
-        input=prompt
-    )
+    if not api_key:
+        raise MissingOpenAIKey("Set OPENAI_API_KEY before starting Flask.")
 
-    return response.output_text
+    from openai import OpenAI
+
+    with OpenAI(api_key=api_key) as client:
+        response = client.responses.create(model="gpt-5.5", input=prompt)
+        return response.output_text
 
 
 if __name__ == "__main__":
-
-    prompt = "What foods are high in protein?"
-
-    answer = generate_response(prompt)
-
-    print(answer)
+    print(generate_response("What foods are high in protein?"))

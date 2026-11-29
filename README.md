@@ -13,9 +13,9 @@ python -m backend.api_a
 
 Open http://127.0.0.1:5001. Upload a meal photo, confirm the dish, and adjust the portion to estimate its nutrition. The same server also provides the existing [Member A API](docs/MEMBER_A_API.md).
 
-### AI meal recommendations
+### AI coach and meal recommendations
 
-Install the recommendation dependencies and set `OPENAI_API_KEY` in a local `config.py` file at the project root before starting Flask.
+Set `OPENAI_API_KEY` in the environment or in a local `config.py` file at the project root before starting Flask. The AI coach requires the OpenAI package. Meal recommendations also require sentence-transformers.
 
 ```bash
 python -m pip install openai sentence-transformers

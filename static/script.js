@@ -23,6 +23,11 @@ function status(id, message = "", error = false) {
     element.dataset.error = String(error);
 }
 
+function showFieldError(field, statusId, message) {
+    status(statusId, message, true);
+    field.focus();
+}
+
 const workspaceButtons = document.querySelectorAll(".workspace-modes button");
 workspaceButtons.forEach((button) => {
     button.addEventListener("click", () => {
@@ -38,13 +43,23 @@ const textMealForm = byId("text-meal-form");
 const textMealButton = textMealForm.querySelector("button");
 textMealForm.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const foodName = byId("typed-food").value.trim();
-    if (!foodName || textMealButton.disabled) return;
+    if (textMealButton.disabled) return;
+    const food = byId("typed-food");
+    const portion = byId("typed-grams");
+    const foodName = food.value.trim();
+    if (!foodName) {
+        showFieldError(food, "text-meal-status", "Enter the name of the food you ate.");
+        return;
+    }
+    if (!portion.validity.valid || !Number.isFinite(portion.valueAsNumber)) {
+        showFieldError(portion, "text-meal-status", "Enter a portion of at least 1 gram.");
+        return;
+    }
     textMealButton.disabled = true;
     status("text-meal-status", "Calculating nutrition…");
     try {
         const response = await post("/api/v1/nutrition/calculate", {
-            items: [{food_name: foodName, grams: byId("typed-grams").valueAsNumber}],
+            items: [{food_name: foodName, grams: portion.valueAsNumber}],
         });
         const {items} = await response.json();
         const item = items[0];
@@ -77,7 +92,11 @@ function appendCoachMessage(label, content) {
 coachForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const content = coachQuestion.value.trim();
-    if (!content || coachButton.disabled) return;
+    if (coachButton.disabled) return;
+    if (!content) {
+        showFieldError(coachQuestion, "coach-status", "Enter a question for the AI coach.");
+        return;
+    }
     coachButton.disabled = true;
     coachQuestion.readOnly = true;
     status("coach-status", "Waiting for the coach…");
@@ -100,7 +119,6 @@ coachForm.addEventListener("submit", async (event) => {
 
 const photoForm = byId("photo-form");
 const photoInput = byId("meal-photo");
-const cameraInput = byId("meal-camera");
 const identifyButton = photoForm.querySelector("button");
 const dish = byId("dish");
 const grams = byId("grams");
@@ -138,14 +156,7 @@ function selectPhoto(file) {
     status("photo-status", `Selected: ${file.name}`);
 }
 
-photoInput.addEventListener("change", () => {
-    cameraInput.value = "";
-    selectPhoto(photoInput.files[0]);
-});
-cameraInput.addEventListener("change", () => {
-    photoInput.value = "";
-    selectPhoto(cameraInput.files[0]);
-});
+photoInput.addEventListener("change", () => selectPhoto(photoInput.files[0]));
 photoForm.addEventListener("dragover", (event) => {
     event.preventDefault();
     photoForm.classList.add("dragging");
@@ -158,7 +169,6 @@ photoForm.addEventListener("drop", (event) => {
     if (!file) return;
     const selection = new DataTransfer();
     selection.items.add(file);
-    cameraInput.value = "";
     photoInput.files = selection.files;
     selectPhoto(file);
 });
@@ -276,11 +286,16 @@ function showRecommendation(value, source) {
 recommendationForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (recommendationButton.disabled) return;
+    const question = byId("question");
+    if (!question.value.trim()) {
+        showFieldError(question, "recommendation-status", "Enter what you would like to eat.");
+        return;
+    }
     recommendationButton.disabled = true;
     status("recommendation-status", "Building your recommendation…");
     try {
         const response = await post("/api/v1/recommendations", {
-            question: byId("question").value,
+            question: question.value.trim(),
             food_log: byId("food-log").value,
         });
         showRecommendation(await response.json(), "AI-generated recommendation");
