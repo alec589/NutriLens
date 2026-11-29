@@ -1,30 +1,32 @@
 """Flask REST API for NutriLens Member A (Food Recognition, Nutrition Lookup & Meal Logging)."""
 
-import base64
 import io
-import json
-import math
 import os
 from pathlib import Path
 from threading import Lock
-from typing import Any, Optional
+from typing import Optional
 
 from flask import Flask, jsonify, render_template, request, send_file
 from PIL import Image
 from pydantic import ValidationError
 
-from backend.food_recognition.service import FoodRecognitionService, get_recognition_service
+from backend.food_recognition.classifier import ClassifierUnavailable
 from backend.food_recognition.preprocessing import load_pil_image
 from backend.meal_logging.meal_store import MealStore, get_meal_store
 from backend.meal_logging.nutrition_db import NutritionDB, get_nutrition_db
 from backend.meal_logging.schemas import ConfirmedFoodItemInput, SaveMealRequest, UpdateMealRequest
 from backend.nutrition_intelligence.llm import MissingOpenAIKey, generate_response
+from backend.nutrition_intelligence.estimator import clean_estimate
+from backend.pipeline import analyze_photo, analyze_text
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
+class BadRequest(ValueError):
+    """A request problem whose message is safe to show to the client."""
+
+
 def create_app(
-    recognition_service: Optional[FoodRecognitionService] = None,
     nutrition_db: Optional[NutritionDB] = None,
     meal_store: Optional[MealStore] = None,
 ) -> Flask:
@@ -38,19 +40,8 @@ def create_app(
 
     db = nutrition_db or get_nutrition_db()
     store = meal_store or get_meal_store()
-    recognizer = recognition_service or get_recognition_service()
-    wide_recognizer = None
-    wide_model_lock = Lock()
     image_model = None
     image_lock = Lock()
-
-    @app.after_request
-    def _add_cors_headers(response):
-        if request.path not in {"/api/v1/recommendations", "/api/v1/meal-image", "/api/v1/coach", "/api/v1/meal-ingredients"}:
-            response.headers["Access-Control-Allow-Origin"] = "*"
-            response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
-            response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
-        return response
 
     @app.errorhandler(ValidationError)
     def _handle_validation_error(err: ValidationError):
@@ -58,7 +49,10 @@ def create_app(
 
     @app.errorhandler(ValueError)
     def _handle_value_error(err: ValueError):
-        return jsonify({"error": "bad_request", "message": str(err)}), 400
+        if isinstance(err, BadRequest):
+            return jsonify({"error": "bad_request", "message": str(err)}), 400
+        app.logger.warning("Rejected request: %s", err)
+        return jsonify({"error": "bad_request", "message": "Invalid request."}), 400
 
     @app.get("/")
     def homepage():
@@ -72,13 +66,13 @@ def create_app(
     def recommend_meal():
         payload = request.get_json(silent=True)
         if not isinstance(payload, dict):
-            raise ValueError("A JSON object is required.")
+            raise BadRequest("A JSON object is required.")
         question = payload.get("question")
         food_log = payload.get("food_log", "")
         if not isinstance(question, str) or not 1 <= len(question.strip()) <= 1500:
-            raise ValueError("Enter a question between 1 and 1500 characters.")
+            raise BadRequest("Enter a question between 1 and 1500 characters.")
         if not isinstance(food_log, str) or len(food_log) > 6000:
-            raise ValueError("Keep the food log under 6000 characters.")
+            raise BadRequest("Keep the food log under 6000 characters.")
         try:
             from backend.nutrition_intelligence.rag_pipeline import run_rag
 
@@ -97,7 +91,7 @@ def create_app(
         payload = request.get_json(silent=True)
         messages = payload.get("messages") if isinstance(payload, dict) else None
         if not isinstance(messages, list) or not 1 <= len(messages) <= 11 or len(messages) % 2 == 0:
-            raise ValueError("Send a question with up to five previous turns.")
+            raise BadRequest("Send a question with up to five previous turns.")
 
         conversation = [{
             "role": "developer",
@@ -112,7 +106,7 @@ def create_app(
             role = "user" if index % 2 == 0 else "assistant"
             content = message.get("content") if isinstance(message, dict) else None
             if not isinstance(content, str) or not 1 <= len(content.strip()) <= 4000:
-                raise ValueError("Keep each conversation message between 1 and 4000 characters.")
+                raise BadRequest("Keep each conversation message between 1 and 4000 characters.")
             conversation.append({"role": role, "content": content.strip()})
 
         try:
@@ -128,76 +122,38 @@ def create_app(
             app.logger.exception("Nutrition coach failed")
             return jsonify(message="Could not answer your question. Try again."), 502
 
-    @app.post("/api/v1/meal-ingredients")
-    def meal_ingredients():
+    # ── Pipeline stages ①②③ (see backend/pipeline.py) ────────────────────────
+    @app.post("/api/v1/analyze/photo")
+    def analyze_photo_route():
+        """① CNN classify -> ③ LLM portion + calories. Form field `image`; optional `dish` overrides the CNN guess."""
         upload = request.files.get("image")
         if upload is None:
-            raise ValueError("Upload a meal photo.")
+            raise BadRequest("Upload a meal photo.")
         limit = 10 * 1024 * 1024
         raw = upload.stream.read(limit + 1)
         if len(raw) > limit:
             return jsonify(message="Choose a photo under 10 MB."), 413
         try:
-            photo = load_pil_image(raw)
-            photo.thumbnail((1280, 1280))
+            load_pil_image(raw)
         except (OSError, Image.DecompressionBombError):
-            raise ValueError("Choose a readable meal photo.") from None
-
-        output = io.BytesIO()
-        photo.save(output, format="JPEG", quality=85)
-        image_url = "data:image/jpeg;base64," + base64.b64encode(output.getvalue()).decode("ascii")
+            raise BadRequest("Choose a readable meal photo.") from None
         try:
-            answer = generate_response([{"role": "user", "content": [
-                {"type": "input_text", "text": (
-                    "Identify up to five distinct dishes actually visible in this meal photo, not alternative guesses. "
-                    "Use one descriptive dish name for a mixed dish, such as a chicken and avocado salad. "
-                    "List up to 10 distinct foods or visible ingredients across the meal. "
-                    "Use short English names. Do not list a combined dish and its components "
-                    "together. Omit uncertain hidden ingredients. Estimate a rough weight in grams "
-                    "for each visible item based on a typical portion and relative size. "
-                    'Return only JSON: {"dish_names":["dish name"],"ingredients":[{"name":"food name","grams":30}]}. '
-                    "Return empty lists if no food is visible."
-                )},
-                {"type": "input_image", "image_url": image_url},
-            ]}])
-            answer = answer.strip()
-            if answer.startswith("```") and answer.endswith("```"):
-                answer = answer.partition("\n")[2][:-3]
-            result = json.loads(answer)
-            ingredients = result.get("ingredients") if isinstance(result, dict) else None
-            if not isinstance(ingredients, list):
-                raise ValueError("Invalid ingredient response")
-            raw_names = result.get("dish_names")
-            if not isinstance(raw_names, list):
-                raise ValueError("Invalid dish names")
-            dish_names = {}
-            for name in raw_names[:5]:
-                if isinstance(name, str) and name.strip():
-                    name = name.strip()[:98]
-                    dish_names.setdefault(name.casefold(), name)
-            items = {}
-            for item in ingredients[:10]:
-                if not isinstance(item, dict):
-                    continue
-                name, grams = item.get("name"), item.get("grams")
-                if not isinstance(name, str) or not 1 <= len(name.strip()) <= 100:
-                    continue
-                if type(grams) not in (float, int) or not 0 < grams <= 5000 or not math.isfinite(grams):
-                    continue
-                name = name.strip()
-                items.setdefault(name.casefold(), {"name": name, "grams": grams})
-            return jsonify(
-                dish_name=" + ".join(dish_names.values()),
-                dish_names=list(dish_names.values()),
-                ingredients=list(items.values()),
-            )
-        except MissingOpenAIKey as error:
-            return jsonify(message=str(error)), 503
-        except ImportError:
-            return jsonify(message="Install the OpenAI package in the Flask Python environment."), 503
-        except Exception:
-            app.logger.exception("Meal ingredient analysis failed")
-            return jsonify(message="Could not suggest ingredients. You can enter them manually."), 502
+            return jsonify(analyze_photo(raw, dish=request.form.get("dish")))
+        except ClassifierUnavailable as error:
+            app.logger.error("%s", error)
+            return jsonify(message="No CNN model is available. See the README to set one up."), 503
+
+    @app.post("/api/v1/analyze/text")
+    def analyze_text_route():
+        """② BERT match -> ③ LLM portion + calories. JSON: {"text": "...", "grams": 120 (optional)}."""
+        payload = request.get_json(silent=True)
+        text = payload.get("text") if isinstance(payload, dict) else None
+        grams = payload.get("grams") if isinstance(payload, dict) else None
+        if not isinstance(text, str) or not 1 <= len(text.strip()) <= 150:
+            raise BadRequest("Enter what you ate (1-150 characters).")
+        if grams is not None and (type(grams) not in (int, float) or not 0 < grams <= 5000):
+            raise BadRequest("Portion must be between 0 and 5000 grams.")
+        return jsonify(analyze_text(text.strip(), grams))
 
     @app.post("/api/v1/meal-image")
     def meal_image():
@@ -205,7 +161,7 @@ def create_app(
         payload = request.get_json(silent=True)
         prompt = payload.get("image_prompt") if isinstance(payload, dict) else None
         if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 3000:
-            raise ValueError("Provide an image description between 1 and 3000 characters.")
+            raise BadRequest("Provide an image description between 1 and 3000 characters.")
 
         try:
             from backend.meal_generation.diffusion import generate_meal_image, load_image_model
@@ -238,73 +194,10 @@ def create_app(
             {
                 "status": "ok",
                 "service": "nutrilens-member-a",
-                "cnn_model": recognizer.model_name,
-                "cnn_backend": recognizer.backend_name,
-                "num_classes": recognizer.num_classes,
                 "nutrition_entries": len(db.list_all()),
                 "db_path": str(store.db_path),
             }
         )
-
-    @app.route("/api/v1/recognize", methods=["POST"])
-    def recognize():
-        nonlocal wide_recognizer
-        top_k_raw = request.args.get("top_k") or request.form.get("top_k")
-        image_input: Any = None
-
-        if "image" in request.files or "file" in request.files:
-            file_storage = request.files.get("image") or request.files.get("file")
-            if file_storage is None or not file_storage.filename and file_storage.content_length == 0:
-                return jsonify({"error": "bad_request", "message": "Empty image upload"}), 400
-            image_input = io.BytesIO(file_storage.read())
-        else:
-            payload = request.get_json(silent=True) or {}
-            if top_k_raw is None and "top_k" in payload:
-                top_k_raw = payload["top_k"]
-            if "image_base64" in payload and payload["image_base64"]:
-                b64_str = str(payload["image_base64"])
-                if "," in b64_str and b64_str.startswith("data:"):
-                    b64_str = b64_str.split(",", 1)[1]
-                image_input = base64.b64decode(b64_str)
-            elif "image_path" in payload and payload["image_path"]:
-                image_input = str(payload["image_path"])
-
-        if image_input is None:
-            return (
-                jsonify(
-                    {
-                        "error": "bad_request",
-                        "message": "Provide multipart 'image'/'file', or JSON 'image_base64' / 'image_path'.",
-                    }
-                ),
-                400,
-            )
-
-        try:
-            top_k = int(top_k_raw) if top_k_raw is not None else 5
-        except (TypeError, ValueError):
-            return jsonify({"error": "bad_request", "message": "top_k must be an integer"}), 400
-
-        try:
-            active_recognizer = recognizer
-            if request.args.get("model") == "cwfood309" and recognition_service is None:
-                with wide_model_lock:
-                    if wide_recognizer is None:
-                        try:
-                            from backend.food_recognition.cwfood309 import CWFoodRecognizer
-
-                            wide_recognizer = CWFoodRecognizer(db)
-                        except (ImportError, FileNotFoundError):
-                            app.logger.info("CWFood 309 assets or dependencies unavailable; using the local model.")
-                    if wide_recognizer is not None:
-                        active_recognizer = wide_recognizer
-            result = active_recognizer.recognize(image_input, top_k=top_k)
-        except FileNotFoundError as exc:
-            return jsonify({"error": "not_found", "message": str(exc)}), 404
-        except Exception as exc:
-            return jsonify({"error": "recognition_failed", "message": str(exc)}), 400
-
-        return jsonify(result.model_dump())
 
     @app.route("/api/v1/nutrition/search", methods=["GET"])
     def nutrition_search():
@@ -341,6 +234,23 @@ def create_app(
             return jsonify({"error": "bad_request", "message": "JSON body required"}), 400
         req = SaveMealRequest(**payload)
         record = store.save_meal(req)
+        return jsonify(record.model_dump()), 201
+
+    @app.route("/api/v1/meals/from-estimate", methods=["POST"])
+    def meals_from_estimate():
+        """Save an LLM estimate returned by /api/v1/analyze/* as a meal record."""
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            raise BadRequest("JSON body required")
+        try:
+            estimate = clean_estimate(payload.get("estimate"))
+        except ValueError:
+            raise BadRequest("The estimate is not valid.") from None
+        record = store.save_estimate(
+            estimate,
+            meal_type=payload.get("meal_type", "lunch"),
+            user_id=payload.get("user_id", "default_user"),
+        )
         return jsonify(record.model_dump()), 201
 
     @app.route("/api/v1/meals", methods=["GET"])

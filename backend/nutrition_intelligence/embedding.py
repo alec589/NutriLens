@@ -1,20 +1,21 @@
-from sentence_transformers import SentenceTransformer
+from threading import Lock
 
-model = SentenceTransformer("all-MiniLM-L6-v2")
+MODEL_NAME = "all-MiniLM-L6-v2"
+
+_model = None
+_lock = Lock()
+
+
+def get_model():
+    """Load the sentence-embedding model on first use (shared by the retriever and the food matcher)."""
+    global _model
+    with _lock:
+        if _model is None:
+            from sentence_transformers import SentenceTransformer
+
+            _model = SentenceTransformer(MODEL_NAME)
+        return _model
 
 
 def get_embedding(text):
-    return model.encode(text)
-
-
-if __name__ == "__main__":
-    sentences = [
-        "What foods are high in protein?",
-        "Chicken and eggs are rich in protein.",
-        "Apples contain dietary fiber."
-    ]
-
-    embeddings = get_embedding(sentences)
-
-    print(embeddings)
-    print(embeddings.shape)
+    return get_model().encode(text)

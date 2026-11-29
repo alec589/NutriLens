@@ -19,9 +19,6 @@
 # NetBeans
 nbproject/private/
 /build/
-git add .
-git commit -m "add macos"
-git push origin main
 /bin/
 config.py
 __pycache__/
