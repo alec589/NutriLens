@@ -164,12 +164,17 @@ def create_app(
             raise BadRequest("Provide an image description between 1 and 3000 characters.")
 
         try:
-            from backend.meal_generation.diffusion import generate_meal_image, load_image_model
+            from backend.meal_generation import diffusion
 
             with image_lock:
                 if image_model is None:
-                    image_model = load_image_model()
-                image = generate_meal_image(prompt.strip(), image_model)
+                    image_model = diffusion.load_image_model()
+                try:
+                    image = diffusion.generate_meal_image(prompt.strip(), image_model)
+                finally:
+                    if not diffusion.keep_model_loaded():  # small-RAM machines: free the ~6 GB right away
+                        image_model = None
+                        diffusion.release_memory()
             output = io.BytesIO()
             image.save(output, format="PNG")
             output.seek(0)

@@ -40,12 +40,10 @@ workspaceButtons.forEach((button) => {
 });
 
 function showAdvice(estimate) {
-    // Stage ④ entry: send the analysed meal to the AI coach tab as the food log.
-    const log = adviceLine(estimate);
-    byId("food-log").value = log;
-    byId("question").value = adviceQuestion(estimate);
+    // Stage ④ entry: open the AI coach tab and recommend a next meal for this analysed meal.
+    // The form fields are left untouched so the user's own typing is never mixed with this text.
     document.querySelector('[aria-controls="coach-mode"]').click();
-    byId("recommendation-form").requestSubmit();
+    requestRecommendation(adviceQuestion(estimate), adviceLine(estimate), `Based on: ${estimate.dish_name || "your meal"}`);
 }
 
 // A question that reflects THIS meal's calories and macro balance, so the advice differs per meal.
@@ -325,34 +323,38 @@ function showRecommendation(value, source) {
     status("image-status");
 }
 
-recommendationForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
+async function requestRecommendation(question, foodLog, source = "AI-generated recommendation") {
     if (recommendationButton.disabled) return;
-    const question = byId("question");
-    if (!question.value.trim()) {
-        showFieldError(question, "recommendation-status", "Enter what you would like to eat.");
-        return;
-    }
     recommendationButton.disabled = true;
     status("recommendation-status", "Building your recommendation…");
     try {
-        const response = await post("/api/v1/recommendations", {
-            question: question.value.trim(),
-            food_log: byId("food-log").value,
-        });
-        showRecommendation(await response.json(), "AI-generated recommendation");
+        const response = await post("/api/v1/recommendations", {question, food_log: foodLog});
+        showRecommendation(await response.json(), source);
         status("recommendation-status");
     } catch (error) {
         status("recommendation-status", error.message, true);
     } finally {
         recommendationButton.disabled = false;
     }
+}
+
+recommendationForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const question = byId("question");
+    if (!question.value.trim()) {
+        showFieldError(question, "recommendation-status", "Enter what you would like to eat.");
+        return;
+    }
+    requestRecommendation(question.value.trim(), byId("food-log").value);
 });
 
 imageButton.addEventListener("click", async () => {
     const version = ++imageVersion;
     imageButton.disabled = true;
-    status("image-status", "Generating your meal image. This can take a few minutes…");
+    const started = Date.now();
+    const tick = () => status("image-status", `Generating your meal image… ${Math.round((Date.now() - started) / 1000)}s (the first image also loads the model; this can take a few minutes)`);
+    tick();
+    const timer = setInterval(tick, 1000);
     try {
         const response = await post("/api/v1/meal-image", {image_prompt: recommendation.image_prompt});
         const image = await response.blob();
@@ -365,6 +367,7 @@ imageButton.addEventListener("click", async () => {
     } catch (error) {
         if (version === imageVersion) status("image-status", error.message, true);
     } finally {
+        clearInterval(timer);
         if (version === imageVersion) imageButton.disabled = false;
     }
 });
