@@ -2,15 +2,18 @@
 
 import base64
 import io
+import json
 import os
 from pathlib import Path
 from threading import Lock
 from typing import Any, Optional
 
 from flask import Flask, jsonify, render_template, request, send_file
+from PIL import Image
 from pydantic import ValidationError
 
 from backend.food_recognition.service import FoodRecognitionService, get_recognition_service
+from backend.food_recognition.preprocessing import load_pil_image
 from backend.meal_logging.meal_store import MealStore, get_meal_store
 from backend.meal_logging.nutrition_db import NutritionDB, get_nutrition_db
 from backend.meal_logging.schemas import ConfirmedFoodItemInput, SaveMealRequest, UpdateMealRequest
@@ -40,7 +43,7 @@ def create_app(
 
     @app.after_request
     def _add_cors_headers(response):
-        if request.path not in {"/api/v1/recommendations", "/api/v1/meal-image", "/api/v1/coach"}:
+        if request.path not in {"/api/v1/recommendations", "/api/v1/meal-image", "/api/v1/coach", "/api/v1/meal-ingredients"}:
             response.headers["Access-Control-Allow-Origin"] = "*"
             response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
             response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
@@ -121,6 +124,49 @@ def create_app(
         except Exception:
             app.logger.exception("Nutrition coach failed")
             return jsonify(message="Could not answer your question. Try again."), 502
+
+    @app.post("/api/v1/meal-ingredients")
+    def meal_ingredients():
+        upload = request.files.get("image")
+        if upload is None:
+            raise ValueError("Upload a meal photo.")
+        limit = 10 * 1024 * 1024
+        raw = upload.stream.read(limit + 1)
+        if len(raw) > limit:
+            return jsonify(message="Choose a photo under 10 MB."), 413
+        try:
+            photo = load_pil_image(raw)
+            photo.thumbnail((1280, 1280))
+        except (OSError, Image.DecompressionBombError):
+            raise ValueError("Choose a readable meal photo.") from None
+
+        output = io.BytesIO()
+        photo.save(output, format="JPEG", quality=85)
+        image_url = "data:image/jpeg;base64," + base64.b64encode(output.getvalue()).decode("ascii")
+        try:
+            answer = generate_response([{"role": "user", "content": [
+                {"type": "input_text", "text": (
+                    "List up to 10 distinct foods or visible ingredients in this meal photo. "
+                    "Use short English names. Do not list a combined dish and its components "
+                    "together. Omit uncertain hidden ingredients and do not estimate weights. "
+                    'Return only JSON in this shape: {"ingredients": ["food name"]}. '
+                    "Return an empty list if no food is visible."
+                )},
+                {"type": "input_image", "image_url": image_url},
+            ]}])
+            result = json.loads(answer)
+            ingredients = result.get("ingredients") if isinstance(result, dict) else None
+            if not isinstance(ingredients, list):
+                raise ValueError("Invalid ingredient response")
+            names = [name.strip() for name in ingredients[:10] if isinstance(name, str) and 1 <= len(name.strip()) <= 100]
+            return jsonify(ingredients=list(dict.fromkeys(names)))
+        except MissingOpenAIKey as error:
+            return jsonify(message=str(error)), 503
+        except ImportError:
+            return jsonify(message="Install the OpenAI package in the Flask Python environment."), 503
+        except Exception:
+            app.logger.exception("Meal ingredient analysis failed")
+            return jsonify(message="Could not suggest ingredients. You can enter them manually."), 502
 
     @app.post("/api/v1/meal-image")
     def meal_image():

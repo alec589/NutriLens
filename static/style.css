@@ -152,3 +152,12 @@ textarea { resize: vertical; }
 }
 .workspace-modes button[aria-pressed="true"] { background: var(--nl-accent); color: white; }
 #coach-messages p { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.ingredient-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(4.5rem, 6rem) auto;
+    align-items: center;
+    gap: .5rem;
+    margin-bottom: .5rem;
+}
+.ingredient-row input { margin: 0; }

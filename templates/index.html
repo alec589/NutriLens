@@ -25,14 +25,14 @@
         </div>
         <figure class="nl-example">
             <img src="{{ url_for('hero_photo') }}" alt="A rice bowl with golden tofu and broccoli">
-            <figcaption><strong>Tofu rice bowl</strong><span>Sample meal photo</span></figcaption>
+            <figcaption><strong>Tofu rice bowl</strong></figcaption>
         </figure>
     </section>
     <main>
         <section class="nl-section" id="meal-analysis">
             <h2>Meal workspace</h2>
             <div class="workspace-modes" role="group" aria-label="Meal workspace options">
-                <button type="button" aria-pressed="true" aria-controls="photo-mode">Photo Analysis</button>
+                <button type="button" aria-pressed="true" aria-controls="photo-mode">Food Analysis</button>
                 <button type="button" aria-pressed="false" aria-controls="text-mode">Type what you ate</button>
                 <button type="button" aria-pressed="false" aria-controls="coach-mode">AI coach</button>
             </div>
@@ -43,12 +43,16 @@
                         <input id="meal-photo" type="file" accept=".jpg,.jpeg,.png,.webp">
                         <label for="meal-photo">Upload photo</label>
                     </div>
-                    <div><button class="nl-cta" type="submit" disabled>Identify food</button></div>
+                    <div>
+                        <button class="nl-cta" id="analyze-ingredients" type="submit" disabled>Analyze ingredients</button>
+                        <button class="nl-cta" id="identify-dish" type="submit" disabled>Identify one dish</button>
+                    </div>
+                    <small>Ingredient analysis sends the photo to OpenAI.</small>
                 </form>
                 <p id="photo-status" class="status" role="status"></p>
                 <div class="grid" id="photo-result" hidden>
                     <div class="panel"><img id="photo-preview" alt="Your uploaded meal"></div>
-                    <div class="panel">
+                    <div class="panel" id="single-dish-panel" hidden>
                         <label for="dish">Confirm or change the dish</label>
                         <select id="dish"></select>
                         <label for="grams">Portion (grams)</label>
@@ -64,6 +68,15 @@
                         </div>
                         <p id="nutrition-status" class="status" role="status"></p>
                     </div>
+                    <form id="ingredient-form" class="panel" novalidate hidden>
+                        <h3>Meal ingredients</h3>
+                        <p>Check the suggested foods and enter how many grams you ate.</p>
+                        <div id="ingredient-rows"></div>
+                        <button type="button" id="add-ingredient">Add food</button>
+                        <button class="nl-cta" type="submit">Calculate total</button>
+                        <p id="ingredient-status" class="status" role="status"></p>
+                        <ul id="ingredient-breakdown" hidden></ul>
+                    </form>
                 </div>
             </div>
             <div id="text-mode" hidden>
