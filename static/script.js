@@ -121,7 +121,6 @@ const photoDropZone = byId("photo-drop-zone");
 const photoInput = byId("meal-photo");
 const ingredientForm = byId("ingredient-form");
 const ingredientRows = byId("ingredient-rows");
-const ingredientBreakdown = byId("ingredient-breakdown");
 let photoUrl;
 let photoVersion = 0;
 let nutritionVersion = 0;
@@ -187,19 +186,26 @@ function addIngredient(name = "", grams = "") {
     portion.setAttribute("aria-label", "Portion in grams");
     const remove = document.createElement("button");
     remove.type = "button";
-    remove.textContent = "Remove";
+    remove.textContent = "×";
+    remove.setAttribute("aria-label", "Remove ingredient");
     remove.addEventListener("click", () => {
         row.remove();
         clearIngredientEstimate();
     });
-    row.append(food, portion, remove);
+    const estimate = document.createElement("span");
+    estimate.className = "ingredient-estimate";
+    estimate.hidden = true;
+    row.append(food, portion, remove, estimate);
     ingredientRows.append(row);
     return food;
 }
 
 function clearIngredientEstimate() {
     nutritionVersion++;
-    ingredientBreakdown.hidden = true;
+    byId("meal-summary").hidden = true;
+    ingredientRows.querySelectorAll(".ingredient-estimate").forEach((estimate) => {
+        estimate.hidden = true;
+    });
     status("ingredient-status");
 }
 
@@ -208,10 +214,6 @@ byId("add-ingredient").addEventListener("click", () => {
     addIngredient().focus();
 });
 ingredientRows.addEventListener("input", clearIngredientEstimate);
-
-function nutritionText(value) {
-    return `${value.calories_kcal.toFixed(1)} kcal · ${value.carbs_g.toFixed(1)} g carbs · ${value.protein_g.toFixed(1)} g protein · ${value.fat_g.toFixed(1)} g fat`;
-}
 
 ingredientForm.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -232,23 +234,29 @@ ingredientForm.addEventListener("submit", async (event) => {
     }
     status("ingredient-status", "Calculating nutrition…");
     try {
-        const response = await post("/api/v1/nutrition/calculate", {items});
+        const response = await post("/api/v1/nutrition/calculate?match=exact", {items});
         const result = await response.json();
         if (version !== nutritionVersion) return;
-        const lines = result.items.map((item) => {
-            const line = document.createElement("li");
-            line.textContent = `${item.name_en} · ${item.grams} g · ${item.calories_kcal.toFixed(1)} kcal`;
-            return line;
+        const missing = new Set(result.unmatched_items);
+        const matches = result.items.values();
+        ingredientRows.querySelectorAll(".ingredient-estimate").forEach((estimate, index) => {
+            const item = missing.has(items[index].food_name) ? null : matches.next().value;
+            estimate.textContent = item ? `${item.calories_kcal.toFixed(1)} kcal` : "No nutrition data";
+            estimate.dataset.missing = String(!item);
+            estimate.hidden = false;
         });
-        ingredientBreakdown.replaceChildren(...lines);
-        ingredientBreakdown.hidden = !lines.length;
-        const missing = result.unmatched_items;
-        if (missing.length) {
-            const partial = lines.length ? `Partial total: ${nutritionText(result.totals)}. ` : "";
-            status("ingredient-status", `${partial}No nutrition data for: ${missing.join(", ")}.`, true);
+        if (!result.items.length) {
+            status("ingredient-status", "No nutrition data for these ingredients.", true);
             return;
         }
-        status("ingredient-status", `Estimated total: ${nutritionText(result.totals)}`);
+        const {calories_kcal, carbs_g, protein_g, fat_g} = result.totals;
+        byId("meal-total-label").textContent = missing.size ? "Partial total" : "Estimated total";
+        byId("meal-total-kcal").textContent = calories_kcal.toFixed(1);
+        byId("meal-total-carbs").textContent = `${carbs_g.toFixed(1)} g`;
+        byId("meal-total-protein").textContent = `${protein_g.toFixed(1)} g`;
+        byId("meal-total-fat").textContent = `${fat_g.toFixed(1)} g`;
+        byId("meal-summary").hidden = false;
+        status("ingredient-status");
     } catch (error) {
         if (version === nutritionVersion) status("ingredient-status", error.message, true);
     }

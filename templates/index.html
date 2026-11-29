@@ -49,15 +49,24 @@
                 <div class="grid" id="photo-result" hidden>
                     <div class="panel"><img id="photo-preview" alt="Your uploaded meal"></div>
                     <form id="ingredient-form" class="panel" novalidate hidden>
+                        <div id="meal-summary" class="meal-summary" aria-live="polite" hidden>
+                            <h3 id="meal-total-label">Estimated total</h3>
+                            <p class="meal-energy"><strong id="meal-total-kcal"></strong> kcal</p>
+                            <dl class="meal-macros">
+                                <div><dt>Carbs</dt><dd id="meal-total-carbs"></dd></div>
+                                <div><dt>Protein</dt><dd id="meal-total-protein"></dd></div>
+                                <div><dt>Fat</dt><dd id="meal-total-fat"></dd></div>
+                            </dl>
+                        </div>
                         <label for="meal-dish-name">Dish name</label>
                         <input id="meal-dish-name" type="text" maxlength="500" placeholder="Name the meal">
-                        <h3>Ingredients</h3>
-                        <p>Review the ingredients and adjust the estimated portions as needed.</p>
+                        <h3>Ingredients &amp; portions (g)</h3>
                         <p id="ingredient-status" class="status" role="status"></p>
-                        <ul id="ingredient-breakdown" hidden></ul>
                         <div id="ingredient-rows"></div>
-                        <button type="button" id="add-ingredient">Add food</button>
-                        <button class="nl-cta" type="submit">Recalculate total</button>
+                        <div class="ingredient-actions">
+                            <button type="button" id="add-ingredient">Add food</button>
+                            <button class="nl-cta" type="submit">Recalculate total</button>
+                        </div>
                     </form>
                 </div>
             </div>
