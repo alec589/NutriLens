@@ -117,39 +117,25 @@ coachForm.addEventListener("submit", async (event) => {
     }
 });
 
-const photoForm = byId("photo-form");
+const photoDropZone = byId("photo-drop-zone");
 const photoInput = byId("meal-photo");
-const analyzeButton = byId("analyze-ingredients");
-const identifyButton = byId("identify-dish");
 const ingredientForm = byId("ingredient-form");
 const ingredientRows = byId("ingredient-rows");
 const ingredientBreakdown = byId("ingredient-breakdown");
-const dish = byId("dish");
-const grams = byId("grams");
-let selectedPhoto;
 let photoUrl;
 let photoVersion = 0;
 let nutritionVersion = 0;
 
-function setPhotoButtonsDisabled(disabled) {
-    analyzeButton.disabled = disabled;
-    identifyButton.disabled = disabled;
-}
-
 function selectPhoto(file) {
-    photoVersion++;
-    nutritionVersion++;
-    selectedPhoto = undefined;
-    setPhotoButtonsDisabled(true);
+    if (!file) return;
+    const version = ++photoVersion;
+    clearIngredientEstimate();
+    ingredientForm.hidden = true;
     byId("photo-result").hidden = true;
-    byId("nutrition-result").hidden = true;
-    status("photo-status");
-    status("nutrition-status");
     if (photoUrl) {
         URL.revokeObjectURL(photoUrl);
         photoUrl = undefined;
     }
-    if (!file) return;
     if (!/\.(jpe?g|png|webp)$/i.test(file.name)) {
         status("photo-status", "Choose a JPG, PNG, or WebP image.", true);
         return;
@@ -158,31 +144,32 @@ function selectPhoto(file) {
         status("photo-status", "Choose a photo between 1 byte and 10 MB.", true);
         return;
     }
-    selectedPhoto = file;
-    setPhotoButtonsDisabled(false);
     photoUrl = URL.createObjectURL(file);
     byId("photo-preview").src = photoUrl;
-    status("photo-status", `Selected: ${file.name}`);
+    byId("photo-result").hidden = false;
+    status("photo-status", "Analyzing your meal…");
+    const body = new FormData();
+    body.append("image", file);
+    analyzeIngredients(body, version);
 }
 
-photoInput.addEventListener("change", () => selectPhoto(photoInput.files[0]));
-photoForm.addEventListener("dragover", (event) => {
-    event.preventDefault();
-    photoForm.classList.add("dragging");
-});
-photoForm.addEventListener("dragleave", () => photoForm.classList.remove("dragging"));
-photoForm.addEventListener("drop", (event) => {
-    event.preventDefault();
-    photoForm.classList.remove("dragging");
-    const file = event.dataTransfer.files[0];
-    if (!file) return;
-    const selection = new DataTransfer();
-    selection.items.add(file);
-    photoInput.files = selection.files;
+photoInput.addEventListener("change", () => {
+    const file = photoInput.files[0];
+    photoInput.value = "";
     selectPhoto(file);
 });
+photoDropZone.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    photoDropZone.classList.add("dragging");
+});
+photoDropZone.addEventListener("dragleave", () => photoDropZone.classList.remove("dragging"));
+photoDropZone.addEventListener("drop", (event) => {
+    event.preventDefault();
+    photoDropZone.classList.remove("dragging");
+    selectPhoto(event.dataTransfer.files[0]);
+});
 
-function addIngredient(name = "") {
+function addIngredient(name = "", grams = "") {
     const row = document.createElement("div");
     row.className = "ingredient-row";
     const food = document.createElement("input");
@@ -196,6 +183,7 @@ function addIngredient(name = "") {
     portion.min = "0";
     portion.step = "any";
     portion.placeholder = "Grams";
+    portion.value = grams;
     portion.setAttribute("aria-label", "Portion in grams");
     const remove = document.createElement("button");
     remove.type = "button";
@@ -268,10 +256,11 @@ ingredientForm.addEventListener("submit", async (event) => {
 
 async function analyzeIngredients(body, version) {
     let ingredients = [];
+    let dishNames = [];
     let message = "";
     try {
         const response = await request("/api/v1/meal-ingredients", {method: "POST", body});
-        ({ingredients} = await response.json());
+        ({dish_names: dishNames, ingredients} = await response.json());
         if (!ingredients.length) message = "No foods were suggested. Enter what you ate below.";
     } catch (error) {
         message = error.message;
@@ -279,99 +268,17 @@ async function analyzeIngredients(body, version) {
     if (version !== photoVersion) return;
     ingredientRows.replaceChildren();
     clearIngredientEstimate();
-    (ingredients.length ? ingredients : [""]).forEach(addIngredient);
+    byId("meal-dish-name").value = dishNames.join(" + ");
+    if (ingredients.length) {
+        ingredients.forEach(({name, grams}) => addIngredient(name, grams));
+    } else {
+        addIngredient();
+    }
     ingredientForm.hidden = false;
     byId("photo-result").hidden = false;
-    status("photo-status", message);
+    status("photo-status", message, !ingredients.length);
+    if (ingredients.length) ingredientForm.requestSubmit();
 }
-
-photoForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    if (!selectedPhoto) return;
-    const version = ++photoVersion;
-    nutritionVersion++;
-    setPhotoButtonsDisabled(true);
-    byId("photo-result").hidden = true;
-    byId("single-dish-panel").hidden = true;
-    ingredientForm.hidden = true;
-    byId("nutrition-result").hidden = true;
-    status("nutrition-status");
-    status("photo-status", "Identifying your meal…");
-    const body = new FormData();
-    body.append("image", selectedPhoto);
-    try {
-        if (event.submitter !== identifyButton) {
-            await analyzeIngredients(body, version);
-            return;
-        }
-        const [recognition, catalog] = await Promise.all([
-            request("/api/v1/recognize?top_k=3", {method: "POST", body})
-                .then((response) => response.json())
-                .catch(() => null),
-            request("/api/v1/nutrition/catalog").then((response) => response.json()),
-        ]);
-        if (version !== photoVersion) return;
-        const suggestions = (recognition?.candidates ?? []).map((candidate) => ({
-            key: candidate.dish_key,
-            name_en: `${candidate.name_en} (suggested match)`,
-            default_serving_g: candidate.default_portion_g,
-        }));
-        const suggestedKeys = new Set(suggestions.map((entry) => entry.key));
-        const choices = [...suggestions, ...catalog.filter((entry) => !suggestedKeys.has(entry.key))];
-        const placeholder = new Option("Select a dish", "");
-        placeholder.disabled = true;
-        dish.replaceChildren(placeholder);
-        for (const entry of choices) {
-            const option = new Option(entry.name_en, entry.key);
-            option.dataset.grams = entry.default_serving_g;
-            dish.add(option);
-        }
-        dish.value = "";
-        byId("single-dish-panel").hidden = false;
-        byId("photo-result").hidden = false;
-        grams.disabled = true;
-        status("photo-status", suggestions.length ? "" : "No suggestions available. Choose a dish manually.");
-    } catch (error) {
-        if (version === photoVersion) status("photo-status", error.message, true);
-    } finally {
-        if (version === photoVersion) setPhotoButtonsDisabled(false);
-    }
-});
-
-async function updateNutrition() {
-    const version = ++nutritionVersion;
-    byId("nutrition-result").hidden = true;
-    status("nutrition-status");
-    if (!dish.value || !Number.isFinite(grams.valueAsNumber) || !grams.checkValidity()) return;
-    status("nutrition-status", "Calculating nutrition…");
-    try {
-        const response = await post("/api/v1/nutrition/calculate", {
-            items: [{food_name: dish.value, grams: grams.valueAsNumber}],
-        });
-        const result = await response.json();
-        if (version !== nutritionVersion) return;
-        if (!result.items.length) {
-            status("nutrition-status", "Nutrition data is unavailable for this dish.");
-            return;
-        }
-        const totals = result.totals;
-        byId("calories").textContent = `${totals.calories_kcal.toFixed(1)} kcal`;
-        byId("protein").textContent = `${totals.protein_g.toFixed(1)} g`;
-        byId("carbs").textContent = `${totals.carbs_g.toFixed(1)} g`;
-        byId("fat").textContent = `${totals.fat_g.toFixed(1)} g`;
-        byId("nutrition-result").hidden = false;
-        status("nutrition-status");
-    } catch (error) {
-        if (version === nutritionVersion) status("nutrition-status", error.message, true);
-    }
-}
-
-dish.addEventListener("change", () => {
-    grams.disabled = false;
-    grams.value = dish.selectedOptions[0].dataset.grams;
-    updateNutrition();
-});
-grams.addEventListener("change", updateNutrition);
 
 const imageButton = byId("generate-image");
 const generatedImage = byId("generated-image");

@@ -3,6 +3,7 @@
 import base64
 import io
 import json
+import math
 import os
 from pathlib import Path
 from threading import Lock
@@ -38,6 +39,8 @@ def create_app(
     db = nutrition_db or get_nutrition_db()
     store = meal_store or get_meal_store()
     recognizer = recognition_service or get_recognition_service()
+    wide_recognizer = None
+    wide_model_lock = Lock()
     image_model = None
     image_lock = Lock()
 
@@ -146,20 +149,48 @@ def create_app(
         try:
             answer = generate_response([{"role": "user", "content": [
                 {"type": "input_text", "text": (
-                    "List up to 10 distinct foods or visible ingredients in this meal photo. "
+                    "Identify up to five distinct dishes actually visible in this meal photo, not alternative guesses. "
+                    "Use one descriptive dish name for a mixed dish, such as a chicken and avocado salad. "
+                    "List up to 10 distinct foods or visible ingredients across the meal. "
                     "Use short English names. Do not list a combined dish and its components "
-                    "together. Omit uncertain hidden ingredients and do not estimate weights. "
-                    'Return only JSON in this shape: {"ingredients": ["food name"]}. '
-                    "Return an empty list if no food is visible."
+                    "together. Omit uncertain hidden ingredients. Estimate a rough weight in grams "
+                    "for each visible item based on a typical portion and relative size. "
+                    'Return only JSON: {"dish_names":["dish name"],"ingredients":[{"name":"food name","grams":30}]}. '
+                    "Return empty lists if no food is visible."
                 )},
                 {"type": "input_image", "image_url": image_url},
             ]}])
+            answer = answer.strip()
+            if answer.startswith("```") and answer.endswith("```"):
+                answer = answer.partition("\n")[2][:-3]
             result = json.loads(answer)
             ingredients = result.get("ingredients") if isinstance(result, dict) else None
             if not isinstance(ingredients, list):
                 raise ValueError("Invalid ingredient response")
-            names = [name.strip() for name in ingredients[:10] if isinstance(name, str) and 1 <= len(name.strip()) <= 100]
-            return jsonify(ingredients=list(dict.fromkeys(names)))
+            raw_names = result.get("dish_names")
+            if not isinstance(raw_names, list):
+                raise ValueError("Invalid dish names")
+            dish_names = {}
+            for name in raw_names[:5]:
+                if isinstance(name, str) and name.strip():
+                    name = name.strip()[:98]
+                    dish_names.setdefault(name.casefold(), name)
+            items = {}
+            for item in ingredients[:10]:
+                if not isinstance(item, dict):
+                    continue
+                name, grams = item.get("name"), item.get("grams")
+                if not isinstance(name, str) or not 1 <= len(name.strip()) <= 100:
+                    continue
+                if type(grams) not in (float, int) or not 0 < grams <= 5000 or not math.isfinite(grams):
+                    continue
+                name = name.strip()
+                items.setdefault(name.casefold(), {"name": name, "grams": grams})
+            return jsonify(
+                dish_name=" + ".join(dish_names.values()),
+                dish_names=list(dish_names.values()),
+                ingredients=list(items.values()),
+            )
         except MissingOpenAIKey as error:
             return jsonify(message=str(error)), 503
         except ImportError:
@@ -217,6 +248,7 @@ def create_app(
 
     @app.route("/api/v1/recognize", methods=["POST"])
     def recognize():
+        nonlocal wide_recognizer
         top_k_raw = request.args.get("top_k") or request.form.get("top_k")
         image_input: Any = None
 
@@ -254,7 +286,19 @@ def create_app(
             return jsonify({"error": "bad_request", "message": "top_k must be an integer"}), 400
 
         try:
-            result = recognizer.recognize(image_input, top_k=top_k)
+            active_recognizer = recognizer
+            if request.args.get("model") == "cwfood309" and recognition_service is None:
+                with wide_model_lock:
+                    if wide_recognizer is None:
+                        try:
+                            from backend.food_recognition.cwfood309 import CWFoodRecognizer
+
+                            wide_recognizer = CWFoodRecognizer(db)
+                        except (ImportError, FileNotFoundError):
+                            app.logger.info("CWFood 309 assets or dependencies unavailable; using the local model.")
+                    if wide_recognizer is not None:
+                        active_recognizer = wide_recognizer
+            result = active_recognizer.recognize(image_input, top_k=top_k)
         except FileNotFoundError as exc:
             return jsonify({"error": "not_found", "message": str(exc)}), 404
         except Exception as exc:

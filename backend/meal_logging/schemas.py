@@ -82,7 +82,7 @@ class RecognitionCandidate(BaseModel):
     name_en: str
     category: str
     confidence: float = Field(..., ge=0.0, le=1.0)
-    default_portion_g: float
+    default_portion_g: Optional[float]
     default_ingredients: List[str] = Field(default_factory=list)
     nutrition_per_100g: Optional[NutritionPer100g] = None
     nutrition_default_serving: Optional[MacroSummary] = None

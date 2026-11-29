@@ -30,3 +30,5 @@ __pycache__/
 backend/meal_logging/data/*.db
 
 .venv/
+
+/backend/food_recognition/weights/cwfood309/
