@@ -23,8 +23,84 @@ function status(id, message = "", error = false) {
     element.dataset.error = String(error);
 }
 
+const workspaceButtons = document.querySelectorAll(".workspace-modes button");
+workspaceButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+        workspaceButtons.forEach((option) => {
+            const selected = option === button;
+            option.setAttribute("aria-pressed", String(selected));
+            byId(option.getAttribute("aria-controls")).hidden = !selected;
+        });
+    });
+});
+
+const textMealForm = byId("text-meal-form");
+const textMealButton = textMealForm.querySelector("button");
+textMealForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const foodName = byId("typed-food").value.trim();
+    if (!foodName || textMealButton.disabled) return;
+    textMealButton.disabled = true;
+    status("text-meal-status", "Calculating nutrition…");
+    try {
+        const response = await post("/api/v1/nutrition/calculate", {
+            items: [{food_name: foodName, grams: byId("typed-grams").valueAsNumber}],
+        });
+        const {items} = await response.json();
+        const item = items[0];
+        if (!item) {
+            status("text-meal-status", "This food is missing from the nutrition catalog. You can describe your meal to the AI coach.", true);
+            return;
+        }
+        const match = ["substring", "fuzzy"].includes(item.matched_by) ? "Closest catalog match" : "Catalog match";
+        status("text-meal-status", `${match}: ${item.name_en} (${item.grams} g). ${item.calories_kcal.toFixed(1)} kcal · ${item.protein_g.toFixed(1)} g protein · ${item.carbs_g.toFixed(1)} g carbs · ${item.fat_g.toFixed(1)} g fat`);
+    } catch (error) {
+        status("text-meal-status", error.message, true);
+    } finally {
+        textMealButton.disabled = false;
+    }
+});
+
+const coachForm = byId("coach-form");
+const coachButton = coachForm.querySelector("button");
+const coachQuestion = byId("coach-question");
+const coachMessages = [];
+
+function appendCoachMessage(label, content) {
+    const message = document.createElement("p");
+    const speaker = document.createElement("strong");
+    speaker.textContent = `${label}: `;
+    message.append(speaker, content);
+    byId("coach-messages").append(message);
+}
+
+coachForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const content = coachQuestion.value.trim();
+    if (!content || coachButton.disabled) return;
+    coachButton.disabled = true;
+    coachQuestion.readOnly = true;
+    status("coach-status", "Waiting for the coach…");
+    try {
+        const question = {content};
+        const response = await post("/api/v1/coach", {messages: [...coachMessages.slice(-10), question]});
+        const {answer} = await response.json();
+        coachMessages.push(question, {content: answer.slice(0, 4000)});
+        appendCoachMessage("You", content);
+        appendCoachMessage("NutriLens", answer);
+        coachQuestion.value = "";
+        status("coach-status");
+    } catch (error) {
+        status("coach-status", error.message, true);
+    } finally {
+        coachQuestion.readOnly = false;
+        coachButton.disabled = false;
+    }
+});
+
 const photoForm = byId("photo-form");
 const photoInput = byId("meal-photo");
+const cameraInput = byId("meal-camera");
 const identifyButton = photoForm.querySelector("button");
 const dish = byId("dish");
 const grams = byId("grams");
@@ -62,7 +138,14 @@ function selectPhoto(file) {
     status("photo-status", `Selected: ${file.name}`);
 }
 
-photoInput.addEventListener("change", () => selectPhoto(photoInput.files[0]));
+photoInput.addEventListener("change", () => {
+    cameraInput.value = "";
+    selectPhoto(photoInput.files[0]);
+});
+cameraInput.addEventListener("change", () => {
+    photoInput.value = "";
+    selectPhoto(cameraInput.files[0]);
+});
 photoForm.addEventListener("dragover", (event) => {
     event.preventDefault();
     photoForm.classList.add("dragging");
@@ -75,6 +158,7 @@ photoForm.addEventListener("drop", (event) => {
     if (!file) return;
     const selection = new DataTransfer();
     selection.items.add(file);
+    cameraInput.value = "";
     photoInput.files = selection.files;
     selectPhoto(file);
 });
