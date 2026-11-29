@@ -37,44 +37,22 @@
                 <button type="button" aria-pressed="false" aria-controls="coach-mode">AI coach</button>
             </div>
             <div id="photo-mode">
-                <form id="photo-form" class="drop-zone">
-                    <p>Choose or drop a meal photo</p>
+                <div id="photo-drop-zone" class="drop-zone">
+                    <p>Upload or drop a meal photo</p>
                     <div class="photo-pickers">
-                        <input id="meal-photo" type="file" accept=".jpg,.jpeg,.png,.webp">
+                        <input id="meal-photo" type="file" accept=".jpg,.jpeg,.png,.webp" aria-describedby="photo-provider">
                         <label for="meal-photo">Upload photo</label>
                     </div>
-                    <div>
-                        <button class="nl-cta" id="analyze-ingredients" type="submit" disabled>Analyze ingredients</button>
-                        <button class="nl-cta" id="identify-dish" type="submit" disabled>Identify one dish</button>
-                    </div>
-                    <small>Ingredient analysis sends the photo to OpenAI.</small>
-                </form>
+                    <small id="photo-provider">Your photo is sent to OpenAI for analysis when you upload it.</small>
+                </div>
                 <p id="photo-status" class="status" role="status"></p>
                 <div class="grid" id="photo-result" hidden>
                     <div class="panel"><img id="photo-preview" alt="Your uploaded meal"></div>
-                    <div class="panel" id="single-dish-panel" hidden>
-                        <h3>Possible dishes</h3>
-                        <p id="recognition-model"></p>
-                        <ol id="ranked-dishes"></ol>
-                        <button id="switch-to-ingredients" type="button">Analyze this photo by ingredients</button>
-                        <label for="dish">Choose a dish from the nutrition catalog</label>
-                        <select id="dish"></select>
-                        <label for="grams">Portion (grams)</label>
-                        <input id="grams" type="number" min="1" step="any" value="100">
-                        <div id="nutrition-result" aria-live="polite" hidden>
-                            <dl class="metrics">
-                                <div><dt>Calories</dt><dd id="calories"></dd></div>
-                                <div><dt>Protein</dt><dd id="protein"></dd></div>
-                                <div><dt>Carbs</dt><dd id="carbs"></dd></div>
-                                <div><dt>Fat</dt><dd id="fat"></dd></div>
-                            </dl>
-                            <small>Estimates based on the selected dish and portion.</small>
-                        </div>
-                        <p id="nutrition-status" class="status" role="status"></p>
-                    </div>
                     <form id="ingredient-form" class="panel" novalidate hidden>
-                        <h3 id="ingredient-dish-name">Meal ingredients</h3>
-                        <p>Portions are estimated from the photo. You can adjust the foods and weights below.</p>
+                        <label for="meal-dish-name">Dish name</label>
+                        <input id="meal-dish-name" type="text" maxlength="500" placeholder="Name the meal">
+                        <h3>Ingredients</h3>
+                        <p>Review the ingredients and adjust the estimated portions as needed.</p>
                         <p id="ingredient-status" class="status" role="status"></p>
                         <ul id="ingredient-breakdown" hidden></ul>
                         <div id="ingredient-rows"></div>

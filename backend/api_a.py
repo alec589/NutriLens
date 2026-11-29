@@ -149,12 +149,14 @@ def create_app(
         try:
             answer = generate_response([{"role": "user", "content": [
                 {"type": "input_text", "text": (
-                    "Identify the dish and list up to 10 distinct foods or visible ingredients in this meal photo. "
+                    "Identify up to five distinct dishes actually visible in this meal photo, not alternative guesses. "
+                    "Use one descriptive dish name for a mixed dish, such as a chicken and avocado salad. "
+                    "List up to 10 distinct foods or visible ingredients across the meal. "
                     "Use short English names. Do not list a combined dish and its components "
                     "together. Omit uncertain hidden ingredients. Estimate a rough weight in grams "
                     "for each visible item based on a typical portion and relative size. "
-                    'Return only JSON: {"dish_name":"dish name","ingredients":[{"name":"food name","grams":30}]}. '
-                    "Return an empty list if no food is visible."
+                    'Return only JSON: {"dish_names":["dish name"],"ingredients":[{"name":"food name","grams":30}]}. '
+                    "Return empty lists if no food is visible."
                 )},
                 {"type": "input_image", "image_url": image_url},
             ]}])
@@ -165,7 +167,14 @@ def create_app(
             ingredients = result.get("ingredients") if isinstance(result, dict) else None
             if not isinstance(ingredients, list):
                 raise ValueError("Invalid ingredient response")
-            dish_name = result.get("dish_name")
+            raw_names = result.get("dish_names")
+            if not isinstance(raw_names, list):
+                raise ValueError("Invalid dish names")
+            dish_names = {}
+            for name in raw_names[:5]:
+                if isinstance(name, str) and name.strip():
+                    name = name.strip()[:98]
+                    dish_names.setdefault(name.casefold(), name)
             items = {}
             for item in ingredients[:10]:
                 if not isinstance(item, dict):
@@ -178,7 +187,8 @@ def create_app(
                 name = name.strip()
                 items.setdefault(name.casefold(), {"name": name, "grams": grams})
             return jsonify(
-                dish_name=dish_name.strip()[:100] if isinstance(dish_name, str) else "",
+                dish_name=" + ".join(dish_names.values()),
+                dish_names=list(dish_names.values()),
                 ingredients=list(items.values()),
             )
         except MissingOpenAIKey as error:
