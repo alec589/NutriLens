@@ -109,7 +109,7 @@ button { cursor: pointer; }
 button:disabled { cursor: wait; opacity: .65; }
 button.nl-cta { border: 0; }
 label { display: block; font-weight: 650; margin: .75rem 0 .4rem; }
-select, input[type="number"], textarea {
+select, input[type="number"], input[type="text"], textarea {
     width: 100%;
     padding: .65rem;
     border: 1px solid #bcaa9a;
@@ -125,3 +125,15 @@ textarea { resize: vertical; }
 .status[data-error="true"] { color: #902b13; }
 [hidden] { display: none !important; }
 @media (max-width: 680px) { .grid { grid-template-columns: 1fr; } }
+
+.workspace-modes { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+.workspace-modes button {
+    padding: .65rem .9rem;
+    border: 1px solid var(--nl-line);
+    border-radius: .65rem;
+    background: white;
+    color: var(--nl-ink);
+    cursor: pointer;
+}
+.workspace-modes button[aria-pressed="true"] { background: var(--nl-accent); color: white; }
+#coach-messages p { white-space: pre-wrap; overflow-wrap: anywhere; }

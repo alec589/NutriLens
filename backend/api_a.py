@@ -39,7 +39,7 @@ def create_app(
 
     @app.after_request
     def _add_cors_headers(response):
-        if request.path not in {"/api/v1/recommendations", "/api/v1/meal-image"}:
+        if request.path not in {"/api/v1/recommendations", "/api/v1/meal-image", "/api/v1/coach"}:
             response.headers["Access-Control-Allow-Origin"] = "*"
             response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
             response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
@@ -84,6 +84,42 @@ def create_app(
         except Exception:
             app.logger.exception("Meal recommendation failed")
             return jsonify(message="Could not generate a recommendation. Try again."), 502
+
+    @app.post("/api/v1/coach")
+    def coach():
+        payload = request.get_json(silent=True)
+        messages = payload.get("messages") if isinstance(payload, dict) else None
+        if not isinstance(messages, list) or not 1 <= len(messages) <= 11 or len(messages) % 2 == 0:
+            raise ValueError("Send a question with up to five previous turns.")
+
+        conversation = [{
+            "role": "developer",
+            "content": (
+                "You are NutriLens's nutrition coach. Respond in the user's language. "
+                "Answer questions about meals and dietary habits using the conversation. "
+                "Ask for missing ingredients or portions when needed. "
+                "Do not invent measured quantities or present guesses as database results."
+            ),
+        }]
+        for index, message in enumerate(messages):
+            role = "user" if index % 2 == 0 else "assistant"
+            content = message.get("content") if isinstance(message, dict) else None
+            if not isinstance(content, str) or not 1 <= len(content.strip()) <= 4000:
+                raise ValueError("Keep each conversation message between 1 and 4000 characters.")
+            conversation.append({"role": role, "content": content.strip()})
+
+        try:
+            from backend.nutrition_intelligence.llm import generate_response
+
+            answer = generate_response(conversation).strip()
+            if not answer:
+                raise RuntimeError("Empty coach response")
+            return jsonify(answer=answer)
+        except ImportError:
+            return jsonify(message="Set OPENAI_API_KEY in config.py and install the OpenAI package."), 503
+        except Exception:
+            app.logger.exception("Nutrition coach failed")
+            return jsonify(message="Could not answer your question. Try again."), 502
 
     @app.post("/api/v1/meal-image")
     def meal_image():
