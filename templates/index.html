@@ -38,10 +38,13 @@
             </div>
             <div id="photo-mode">
                 <form id="photo-form" class="drop-zone">
-                    <label for="meal-photo">Choose or drop a meal photo</label>
-                    <input id="meal-photo" type="file" accept=".jpg,.jpeg,.png,.webp">
-                    <label for="meal-camera">Or take a photo</label>
-                    <input id="meal-camera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment">
+                    <p>Choose or drop a meal photo</p>
+                    <div class="photo-pickers">
+                        <input id="meal-photo" type="file" accept=".jpg,.jpeg,.png,.webp">
+                        <label for="meal-photo">Choose photo</label>
+                        <input id="meal-camera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment">
+                        <label for="meal-camera">Take photo</label>
+                    </div>
                     <div><button class="nl-cta" type="submit" disabled>Identify food</button></div>
                 </form>
                 <p id="photo-status" class="status" role="status"></p>
