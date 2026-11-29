@@ -155,7 +155,50 @@ class MealStore:
         calc = self.nutrition_db.calculate_meal(req.items)
         if calc.unmatched_items:
             raise ValueError(f"Unrecognized food items in nutrition DB: {calc.unmatched_items}")
+        return self._persist(req, calc.items, calc.totals)
 
+    def save_estimate(
+        self,
+        estimate: dict,
+        meal_type: str = "lunch",
+        user_id: str = "default_user",
+        eaten_at: Optional[str] = None,
+        candidates: Optional[List[Dict[str, Any]]] = None,
+    ) -> MealRecord:
+        """Persist an LLM estimate ({dish_name, items, totals}, see nutrition_intelligence.estimator) as a meal."""
+        if not estimate.get("items"):
+            raise ValueError("The estimate has no foods to save.")
+        req = SaveMealRequest(
+            user_id=user_id,
+            meal_type=meal_type,
+            eaten_at=eaten_at,
+            items=[{"food_name": i["name"], "grams": i["grams"]} for i in estimate["items"]],
+            recognized_candidates=candidates,
+            notes=estimate.get("dish_name") or None,
+        )
+        items = [
+            CalculatedFoodItem(
+                food_key="llm_estimate",
+                name_en=i["name"],
+                grams=i["grams"],
+                servings=1.0,
+                calories_kcal=i["calories_kcal"],
+                carbs_g=i["carbs_g"],
+                protein_g=i["protein_g"],
+                fat_g=i["fat_g"],
+                matched_by="llm",
+            )
+            for i in estimate["items"]
+        ]
+        t = estimate["totals"]
+        carbs_pct, protein_pct, fat_pct = _compute_macro_percentages(t["carbs_g"], t["protein_g"], t["fat_g"])
+        totals = MacroSummary(
+            calories_kcal=t["calories_kcal"], carbs_g=t["carbs_g"], protein_g=t["protein_g"], fat_g=t["fat_g"],
+            carbs_pct=carbs_pct, protein_pct=protein_pct, fat_pct=fat_pct,
+        )
+        return self._persist(req, items, totals)
+
+    def _persist(self, req: SaveMealRequest, items: List[CalculatedFoodItem], totals: MacroSummary) -> MealRecord:
         meal_id = uuid.uuid4().hex[:12]
         eaten_at_iso, eaten_date = _parse_eaten_at(req.eaten_at)
         now_iso = datetime.now().replace(microsecond=0).isoformat()
@@ -171,24 +214,12 @@ class MealStore:
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    meal_id,
-                    req.user_id,
-                    req.meal_type,
-                    eaten_at_iso,
-                    eaten_date,
-                    req.image_path,
-                    candidates_json,
-                    calc.totals.calories_kcal,
-                    calc.totals.carbs_g,
-                    calc.totals.protein_g,
-                    calc.totals.fat_g,
-                    calc.totals.fiber_g,
-                    req.notes,
-                    now_iso,
-                    now_iso,
+                    meal_id, req.user_id, req.meal_type, eaten_at_iso, eaten_date, req.image_path,
+                    candidates_json, totals.calories_kcal, totals.carbs_g, totals.protein_g,
+                    totals.fat_g, totals.fiber_g, req.notes, now_iso, now_iso,
                 ),
             )
-            for item in calc.items:
+            for item in items:
                 conn.execute(
                     """
                     INSERT INTO meal_items (
@@ -197,17 +228,9 @@ class MealStore:
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
-                        meal_id,
-                        item.food_key,
-                        item.name_en,
-                        item.grams,
-                        item.servings,
-                        item.calories_kcal,
-                        item.carbs_g,
-                        item.protein_g,
-                        item.fat_g,
-                        item.fiber_g,
-                        item.matched_by,
+                        meal_id, item.food_key, item.name_en, item.grams, item.servings,
+                        item.calories_kcal, item.carbs_g, item.protein_g, item.fat_g,
+                        item.fiber_g, item.matched_by,
                     ),
                 )
             row = conn.execute("SELECT * FROM meals WHERE id = ?", (meal_id,)).fetchone()

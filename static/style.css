@@ -155,42 +155,46 @@ textarea { resize: vertical; }
 
 .ingredient-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 4.5rem minmax(4.5rem, auto) 2rem;
+    grid-template-columns: minmax(0, 1fr) minmax(4.5rem, 6rem) auto;
     align-items: center;
-    gap: .4rem;
-    margin-bottom: .35rem;
+    gap: .5rem;
+    margin-bottom: .5rem;
 }
-.ingredient-row input { margin: 0; padding: .4rem .5rem; }
-.ingredient-row button { grid-column: 4; grid-row: 1; }
-.ingredient-estimate {
-    grid-column: 3;
-    grid-row: 1;
-    font-size: .8rem;
-    text-align: right;
-}
-.ingredient-estimate[data-missing="true"] { color: var(--nl-muted); }
-.ingredient-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
-.ingredient-row button, #add-ingredient {
+.ingredient-row input { margin: 0; }
+
+.cnn-candidates { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .8rem; }
+.secondary-action {
     border: 1px solid var(--nl-line);
-    border-radius: .5rem;
-    padding: .35rem .5rem;
+    border-radius: .55rem;
+    padding: .45rem .7rem;
     background: white;
     color: var(--nl-ink);
     cursor: pointer;
 }
-#ingredient-form h3 { margin: .4rem 0; }
-#ingredient-status { margin: .4rem 0 .7rem; }
+.cnn-candidates button[aria-pressed="true"] { background: var(--nl-accent); color: white; }
 
-.meal-summary {
-    background: var(--nl-paper);
-    border: 1px solid var(--nl-line);
-    border-radius: .8rem;
-    padding: .85rem;
-    margin-bottom: 1rem;
-}
-.meal-energy { margin: 0 0 .65rem; }
-.meal-energy strong { font-size: clamp(1.8rem, 5vw, 2.5rem); line-height: 1.15; }
-.meal-macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; margin: 0; }
-.meal-macros > div { background: white; border-radius: .5rem; padding: .4rem; }
-.meal-macros dt { color: var(--nl-muted); font-size: .8rem; }
-.meal-macros dd { margin: .15rem 0 0; font-weight: 750; }
+.cnn-caption { margin: 0 0 .4rem; font-size: .85rem; color: var(--nl-muted); }
+.result-card { background: #fff7ec; border: 1px solid var(--nl-line); border-radius: 1.15rem; padding: clamp(1rem, 3vw, 1.5rem); margin-bottom: 1rem; }
+.result-dish { margin: 0 0 .25rem; color: var(--nl-muted); font-size: .95rem; font-weight: 600; }
+.result-energy { margin: 0 0 1rem; display: flex; align-items: baseline; gap: .5rem; }
+.result-kcal { font-size: 3.25rem; font-weight: 800; line-height: 1; color: var(--nl-ink); }
+.result-unit { font-size: 1.15rem; color: var(--nl-muted); }
+.result-macros { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; margin-bottom: 1.4rem; }
+.result-macro { background: #fffdf9; border: 1px solid var(--nl-line); border-radius: .9rem; padding: .7rem .4rem; text-align: center; display: grid; gap: .2rem; color: var(--nl-muted); font-size: .9rem; }
+.result-macro strong { font-size: 1.25rem; }
+.result-macro .carbs { color: #b7791f; }
+.result-macro .protein { color: #3f7d58; }
+.result-macro .fat { color: var(--nl-accent); }
+.result-heading { margin: 0 0 .25rem; font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; color: var(--nl-muted); font-weight: 700; }
+.result-items { list-style: none; margin: 0; padding: 0; }
+.result-items li { display: flex; justify-content: space-between; gap: 1rem; padding: .7rem 0; border-bottom: 1px solid var(--nl-line); margin: 0; }
+.result-items li:last-child { border-bottom: 0; }
+.result-items strong { color: var(--nl-accent); white-space: nowrap; }
+.result-note { display: block; margin-top: .75rem; color: var(--nl-muted); }
+.save-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .75rem 0 0; }
+.save-row select { width: auto; margin: 0; padding: .45rem .6rem; border: 1px solid var(--nl-line); border-radius: .55rem; background: white; color: var(--nl-ink); font: inherit; }
+.save-row button { margin: 0; }
+.grid > .photo-panel { position: sticky; top: 1rem; align-self: start; }
+.photo-panel img { margin-bottom: 1rem; }
+.photo-panel .cnn-candidates { margin-bottom: 0; }
+@media (max-width: 680px) { .grid > .photo-panel { position: static; } }

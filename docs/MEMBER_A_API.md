@@ -20,7 +20,7 @@ python3 -m backend.api_a
 ## 2. Direct Python Module Integration (for Member B & Member C)
 
 ```python
-from backend.food_recognition import recognize_food
+from backend.pipeline import analyze_photo, analyze_text
 from backend.meal_logging import (
     search_nutrition,
     get_nutrition_info,
@@ -32,7 +32,7 @@ from backend.meal_logging import (
 )
 
 # 1. Predict candidate dishes from a meal photo
-rec = recognize_food("meal.jpg", top_k=5)
+rec = analyze_photo(open("meal.jpg", "rb").read(), top_k=5)  # CNN candidates + LLM estimate
 
 # 2. Search nutrition DB & calculate macros for confirmed items/portions
 foods = search_nutrition("chicken")
@@ -62,11 +62,11 @@ weekly = get_weekly_summary(user_id="default_user", days=7)
 ### Health Check
 - `GET /api/v1/health`
 
-### Food Recognition API
-- `POST /api/v1/recognize?top_k=5`
-  - Accepts `multipart/form-data` (`image` or `file` field)
-  - Or JSON: `{"image_base64": "...", "top_k": 5}` / `{"image_path": "...", "top_k": 5}`
-  - Returns `candidates` (`dish_key`, `name_en`, `confidence`, `default_portion_g`, `default_ingredients`, `nutrition_per_100g`, `nutrition_default_serving`).
+### Photo / Text Analysis API
+- `POST /api/v1/analyze/photo` — `multipart/form-data` with `image`; optional `dish` overrides the CNN guess.
+  Returns `candidates` (`name`, `confidence`), `chosen`, `low_confidence`, `estimate` (`dish_name`, `items`, `totals`, `notes`) and `estimate_error`.
+- `POST /api/v1/analyze/text` — JSON `{"text": "pulled pork sandwich", "grams": 200}` (`grams` optional).
+  Returns `match` (BERT-matched standard food) and `estimate`.
 
 ### Nutrition Lookup & Calculation API
 - `GET /api/v1/nutrition/search?q=salmon&limit=10`
