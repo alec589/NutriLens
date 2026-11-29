@@ -182,7 +182,7 @@ photoForm.addEventListener("drop", (event) => {
     selectPhoto(file);
 });
 
-function addIngredient(name = "") {
+function addIngredient(name = "", grams = "") {
     const row = document.createElement("div");
     row.className = "ingredient-row";
     const food = document.createElement("input");
@@ -196,6 +196,7 @@ function addIngredient(name = "") {
     portion.min = "0";
     portion.step = "any";
     portion.placeholder = "Grams";
+    portion.value = grams;
     portion.setAttribute("aria-label", "Portion in grams");
     const remove = document.createElement("button");
     remove.type = "button";
@@ -268,10 +269,11 @@ ingredientForm.addEventListener("submit", async (event) => {
 
 async function analyzeIngredients(body, version) {
     let ingredients = [];
+    let dishName = "";
     let message = "";
     try {
         const response = await request("/api/v1/meal-ingredients", {method: "POST", body});
-        ({ingredients} = await response.json());
+        ({dish_name: dishName, ingredients} = await response.json());
         if (!ingredients.length) message = "No foods were suggested. Enter what you ate below.";
     } catch (error) {
         message = error.message;
@@ -279,11 +281,19 @@ async function analyzeIngredients(body, version) {
     if (version !== photoVersion) return;
     ingredientRows.replaceChildren();
     clearIngredientEstimate();
-    (ingredients.length ? ingredients : [""]).forEach(addIngredient);
+    byId("ingredient-dish-name").textContent = dishName || "Meal ingredients";
+    if (ingredients.length) {
+        ingredients.forEach(({name, grams}) => addIngredient(name, grams));
+    } else {
+        addIngredient();
+    }
     ingredientForm.hidden = false;
     byId("photo-result").hidden = false;
     status("photo-status", message);
+    if (ingredients.length) ingredientForm.requestSubmit();
 }
+
+byId("switch-to-ingredients").addEventListener("click", () => photoForm.requestSubmit(analyzeButton));
 
 photoForm.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -305,13 +315,25 @@ photoForm.addEventListener("submit", async (event) => {
             return;
         }
         const [recognition, catalog] = await Promise.all([
-            request("/api/v1/recognize?top_k=3", {method: "POST", body})
+            request("/api/v1/recognize?top_k=3&model=cwfood309", {method: "POST", body})
                 .then((response) => response.json())
                 .catch(() => null),
             request("/api/v1/nutrition/catalog").then((response) => response.json()),
         ]);
         if (version !== photoVersion) return;
-        const suggestions = (recognition?.candidates ?? []).map((candidate) => ({
+        const candidates = recognition?.candidates ?? [];
+        const catalogKeys = new Set(catalog.map((entry) => entry.key));
+        const rankedDishes = candidates.map((candidate) => {
+            const row = document.createElement("li");
+            const hasNutrition = candidate.nutrition_per_100g && catalogKeys.has(candidate.dish_key);
+            row.textContent = hasNutrition ? candidate.name_en : `${candidate.name_en} · No nutrition entry`;
+            return row;
+        });
+        byId("ranked-dishes").replaceChildren(...rankedDishes);
+        byId("recognition-model").textContent = recognition?.model_name ?? "";
+        const suggestions = candidates.filter((candidate) =>
+            candidate.nutrition_per_100g && catalogKeys.has(candidate.dish_key)
+        ).map((candidate) => ({
             key: candidate.dish_key,
             name_en: `${candidate.name_en} (suggested match)`,
             default_serving_g: candidate.default_portion_g,
@@ -330,7 +352,10 @@ photoForm.addEventListener("submit", async (event) => {
         byId("single-dish-panel").hidden = false;
         byId("photo-result").hidden = false;
         grams.disabled = true;
-        status("photo-status", suggestions.length ? "" : "No suggestions available. Choose a dish manually.");
+        const message = !candidates.length ? "No suggestions available. Choose a dish manually or analyze by ingredients."
+            : !suggestions.length ? "The suggested dishes are missing from the nutrition catalog. Try ingredient analysis."
+            : "";
+        status("photo-status", message);
     } catch (error) {
         if (version === photoVersion) status("photo-status", error.message, true);
     } finally {

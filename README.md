@@ -13,6 +13,18 @@ python -m backend.api_a
 
 Open http://127.0.0.1:5001. Upload a meal photo, confirm the dish, and adjust the portion to estimate its nutrition. The same server also provides the existing [Member A API](docs/MEMBER_A_API.md).
 
+### 309-class dish recognition
+
+To use the broader local CNN with **Identify one dish**, install the recognition dependencies above and run:
+
+```bash
+python scripts/setup_cwfood309.py
+```
+
+The setup script downloads the pinned [CWFood MobileNetV2 checkpoint](https://github.com/frotms/Chinese-and-Western-Food-Classification) and its ordered labels into a local, Git-ignored directory. Restart Flask after setup. If the checkpoint or PyTorch is missing, the website uses the existing 24-class CNN.
+
+The website requests the broader model via `POST /api/v1/recognize?model=cwfood309&top_k=3`. Dishes without a nutrition entry remain visible in the candidate list. Use **Analyze ingredients** to estimate the meal from individual foods.
+
 ### AI coach and meal recommendations
 
 Set `OPENAI_API_KEY` in the environment or in a local `config.py` file at the project root before starting Flask. The AI coach requires the OpenAI package. Meal recommendations also require sentence-transformers.

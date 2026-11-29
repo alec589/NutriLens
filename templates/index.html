@@ -53,7 +53,11 @@
                 <div class="grid" id="photo-result" hidden>
                     <div class="panel"><img id="photo-preview" alt="Your uploaded meal"></div>
                     <div class="panel" id="single-dish-panel" hidden>
-                        <label for="dish">Confirm or change the dish</label>
+                        <h3>Possible dishes</h3>
+                        <p id="recognition-model"></p>
+                        <ol id="ranked-dishes"></ol>
+                        <button id="switch-to-ingredients" type="button">Analyze this photo by ingredients</button>
+                        <label for="dish">Choose a dish from the nutrition catalog</label>
                         <select id="dish"></select>
                         <label for="grams">Portion (grams)</label>
                         <input id="grams" type="number" min="1" step="any" value="100">
@@ -69,13 +73,13 @@
                         <p id="nutrition-status" class="status" role="status"></p>
                     </div>
                     <form id="ingredient-form" class="panel" novalidate hidden>
-                        <h3>Meal ingredients</h3>
-                        <p>Check the suggested foods and enter how many grams you ate.</p>
-                        <div id="ingredient-rows"></div>
-                        <button type="button" id="add-ingredient">Add food</button>
-                        <button class="nl-cta" type="submit">Calculate total</button>
+                        <h3 id="ingredient-dish-name">Meal ingredients</h3>
+                        <p>Portions are estimated from the photo. You can adjust the foods and weights below.</p>
                         <p id="ingredient-status" class="status" role="status"></p>
                         <ul id="ingredient-breakdown" hidden></ul>
+                        <div id="ingredient-rows"></div>
+                        <button type="button" id="add-ingredient">Add food</button>
+                        <button class="nl-cta" type="submit">Recalculate total</button>
                     </form>
                 </div>
             </div>
