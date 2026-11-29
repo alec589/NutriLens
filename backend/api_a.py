@@ -14,6 +14,7 @@ from backend.food_recognition.service import FoodRecognitionService, get_recogni
 from backend.meal_logging.meal_store import MealStore, get_meal_store
 from backend.meal_logging.nutrition_db import NutritionDB, get_nutrition_db
 from backend.meal_logging.schemas import ConfirmedFoodItemInput, SaveMealRequest, UpdateMealRequest
+from backend.nutrition_intelligence.llm import MissingOpenAIKey, generate_response
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -76,9 +77,9 @@ def create_app(
             from backend.nutrition_intelligence.rag_pipeline import run_rag
 
             return jsonify(run_rag(question.strip(), food_log.strip()))
-        except ImportError as error:
-            if error.name == "config" or (error.name == "OPENAI_API_KEY" and error.path):
-                return jsonify(message="Set OPENAI_API_KEY in config.py to enable recommendations."), 503
+        except MissingOpenAIKey as error:
+            return jsonify(message=str(error)), 503
+        except ImportError:
             app.logger.exception("Recommendation dependencies unavailable")
             return jsonify(message="Install the recommendation dependencies listed in the README."), 503
         except Exception:
@@ -109,14 +110,14 @@ def create_app(
             conversation.append({"role": role, "content": content.strip()})
 
         try:
-            from backend.nutrition_intelligence.llm import generate_response
-
             answer = generate_response(conversation).strip()
             if not answer:
                 raise RuntimeError("Empty coach response")
             return jsonify(answer=answer)
+        except MissingOpenAIKey as error:
+            return jsonify(message=str(error)), 503
         except ImportError:
-            return jsonify(message="Set OPENAI_API_KEY in config.py and install the OpenAI package."), 503
+            return jsonify(message="Install the OpenAI package in the Flask Python environment."), 503
         except Exception:
             app.logger.exception("Nutrition coach failed")
             return jsonify(message="Could not answer your question. Try again."), 502
