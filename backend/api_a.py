@@ -229,7 +229,7 @@ def create_app(
         if not isinstance(raw_items, list) or not raw_items:
             return jsonify({"error": "bad_request", "message": "'items' must be a non-empty list"}), 400
         parsed_items = [ConfirmedFoodItemInput(**item) for item in raw_items]
-        result = db.calculate_meal(parsed_items)
+        result = db.calculate_meal(parsed_items, exact_only=request.args.get("match") == "exact")
         return jsonify(result.model_dump())
 
     @app.route("/api/v1/meals", methods=["POST"])

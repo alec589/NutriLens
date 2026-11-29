@@ -145,6 +145,8 @@ class NutritionDB:
     def calculate_meal(
         self,
         items: Sequence[Union[ConfirmedFoodItemInput, dict]],
+        *,
+        exact_only: bool = False,
     ) -> NutritionCalculationResult:
         """Compute per-item and total calories, carbs, protein, fat, and fiber."""
         calculated_items: List[CalculatedFoodItem] = []
@@ -163,7 +165,7 @@ class NutritionDB:
                 else ConfirmedFoodItemInput(**raw_item)
             )
             entry, matched_by = self.get_food_with_match(item.food_name)
-            if entry is None:
+            if entry is None or (exact_only and matched_by in {"fuzzy", "substring"}):
                 unmatched.append(item.food_name)
                 continue
 
