@@ -2,10 +2,10 @@ import gc
 import os
 
 import torch
-from diffusers import StableDiffusionPipeline
+from diffusers import DPMSolverMultistepScheduler, StableDiffusionPipeline
 
-SIZE = 448   # SD 1.5 works up to 512; 448 is ~25% faster and needs less memory
-STEPS = 25
+SIZE = 512   # native resolution of SD 1.5
+STEPS = 20   # DPM++ reaches the quality of the default 50-step scheduler in ~20 steps
 
 
 def _device() -> str:
@@ -40,8 +40,9 @@ def load_image_model():
         "stable-diffusion-v1-5/stable-diffusion-v1-5",
         torch_dtype=dtype,
     ).to(device)
+    image_model.scheduler = DPMSolverMultistepScheduler.from_config(image_model.scheduler.config)
     image_model.enable_attention_slicing()  # lower peak memory, small speed cost
-    image_model.enable_vae_slicing()
+    image_model.vae.enable_slicing()  # decode the image in pieces to lower peak memory
     return image_model
 
 
