@@ -36,9 +36,23 @@ with the following fields:
 
 - nutrition_advice: A string containing nutrition advice.
 - meal_name: A string containing one recommended meal.
-- ingredients: A list of ingredient names.
-- image_prompt: A detailed visual description of the
-  recommended meal for an image generation model.
+- ingredients: A list of 4 to 6 main ingredients.
+  Keep the meal simple and practical.
+  Exclude minor seasonings from the main ingredient list.
+
+- image_prompt: A concise visual description for
+  Stable Diffusion 1.5.
+
+  Follow these requirements:
+  1. Keep the prompt under 60 CLIP tokens.
+     Aim for approximately 30 to 40 English words.
+  2. Include every main ingredient.
+  3. Put the main protein and carbohydrate sources first.
+  4. Describe ingredients using clear visual features,
+     such as color, shape, and cooking method.
+  5. Keep ingredients visually distinguishable.
+  6. Put photography style and background details last.
+  7. Do not introduce ingredients that are not listed.
 
 Recommend only one meal.
 
