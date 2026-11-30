@@ -93,17 +93,24 @@ def create_app(
         if not isinstance(messages, list) or not 1 <= len(messages) <= 11 or len(messages) % 2 == 0:
             raise BadRequest("Send a question with up to five previous turns.")
 
-        meal_history = store.format_food_log_for_rag()
+        meal = payload.get("meal", "")
+        if not isinstance(meal, str) or len(meal) > 2000:
+            raise BadRequest("Keep the meal description under 2000 characters.")
+        instructions = (
+            "You are NutriLens's nutrition coach. Respond in the user's language. "
+            "Answer questions about meals and dietary habits using the conversation. "
+            "Ask for missing ingredients or portions when needed. "
+            "Do not invent measured quantities or present guesses as database results."
+        )
+        if meal.strip():
+            instructions += (
+                "\n\nThe meal the user just analysed (from their photo or description): "
+                + meal.strip()
+                + "\nUse it when they ask about 'this meal' or 'what I just ate'."
+            )
         conversation = [{
             "role": "developer",
-            "content": (
-                "You are NutriLens's nutrition coach. Respond in the user's language. "
-                "Answer questions about meals and dietary habits using the conversation. "
-                "Ask for missing ingredients or portions when needed. "
-                "Do not invent measured quantities or present guesses as database results.\n\n"
-                "The user's saved meal log is below. Use it instead of asking what they ate "
-                "when it already answers the question.\n" + meal_history
-            ),
+            "content": instructions,
         }]
         for index, message in enumerate(messages):
             role = "user" if index % 2 == 0 else "assistant"
