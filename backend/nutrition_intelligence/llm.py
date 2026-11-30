@@ -15,14 +15,18 @@ class MissingOpenAIKey(RuntimeError):
 
 def _api_key() -> str:
     api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+
     if not api_key:
         try:
-            import config
+            from . import config
         except ModuleNotFoundError as error:
-            if error.name != "config":
+            if error.name != f"{__package__}.config":
                 raise
         else:
-            api_key = str(getattr(config, "OPENAI_API_KEY", "") or "").strip()
+            api_key = str(
+                getattr(config, "OPENAI_API_KEY", "") or ""
+            ).strip()
+
     return api_key
 
 
