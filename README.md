@@ -16,19 +16,27 @@ Open http://127.0.0.1:5001.
 ### How the pipeline works
 
 ```
-photo : ① CNN names the dish ───────────────► ③ LLM estimates portion + calories ─┐
-text  : ② BERT matches a standard food ─────► ③ LLM estimates portion + calories ─┤
-                                                                                   ▼
-        ③ LLM meal advice  ─────────────────► ④ Stable Diffusion meal image
+Photo → CNN recognition ──────┐
+                               ├─→ LLM nutrition estimation
+Text  → Sentence-BERT matching ┘
+
+User question + dietary preferences
+              ↓
+Sentence-BERT retrieval (NFCorpus)
+              ↓
+LLM meal recommendation + References
+              ↓
+Stable Diffusion meal image
 ```
 
 | Stage | Code | API |
 |---|---|---|
-| ① CNN | `backend/food_recognition/classifier.py` | `POST /api/v1/analyze/photo` |
-| ② BERT match | `backend/nutrition_intelligence/food_matcher.py` | `POST /api/v1/analyze/text` |
-| ③ LLM estimate | `backend/nutrition_intelligence/estimator.py` | (called by the two routes above) |
-| ③ LLM advice | `backend/nutrition_intelligence/rag_pipeline.py` | `POST /api/v1/recommendations` |
-| ④ Diffusion | `backend/meal_generation/diffusion.py` | `POST /api/v1/meal-image` |
+| CNN | `backend/food_recognition/classifier.py` | `POST /api/v1/analyze/photo` |
+| BERT match | `backend/nutrition_intelligence/food_matcher.py` | `POST /api/v1/analyze/text` |
+| LLM estimate | `backend/nutrition_intelligence/estimator.py` | Called by the two routes above |
+| BERT retrieval | `backend/nutrition_intelligence/retriever.py` | Called by RAG |
+| RAG + LLM advice | `backend/nutrition_intelligence/rag_pipeline.py` | `POST /api/v1/recommendations` |
+| Diffusion | `backend/meal_generation/diffusion.py` | `POST /api/v1/meal-image` |
 
 `backend/pipeline.py` wires stages ①②③ together. If the LLM key is missing, the photo route still returns the CNN suggestions. The same server also provides the [Member A API](docs/MEMBER_A_API.md).
 
@@ -47,6 +55,19 @@ The script downloads the pinned [CWFood MobileNetV2 checkpoint](https://github.c
 Set `OPENAI_API_KEY` in the environment or in a local `config.py` file at the project root before starting Flask. The Flask requirements include the OpenAI package for photo analysis and the AI coach. Optionally set `NUTRILENS_LLM_MODEL` to choose the OpenAI model. `sentence-transformers` (included in the requirements) powers the BERT food matcher and recommendation retrieval.
 
 The first recommendation may download the embedding model. The question and any dietary preferences or recent meals entered in the form are sent to the model provider. The website also offers a sample recommendation without an API key.
+
+### Nutrition knowledge base and RAG
+
+NutriLens uses [NFCorpus](https://huggingface.co/datasets/BeIR/nfcorpus) as its nutrition knowledge base.
+
+- Original documents: 3,633
+- Documents after deduplication: 3,593
+- Text chunks: 8,419
+- Embedding dimensions: 384
+
+Sentence-BERT retrieves the top 3 relevant passages using cosine similarity. The LLM combines the retrieved knowledge with user input to generate personalized meal recommendations.
+
+Retrieved document titles and similarity scores are displayed in the UI.
 
 ### Meal image generation
 
