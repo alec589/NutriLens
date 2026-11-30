@@ -1,1 +1,1 @@
-"""Food recognition: stage ① CNN dish classification (see classifier.py)."""
+# Use a CNN to identify the dish in a photo (see classifier.py).
