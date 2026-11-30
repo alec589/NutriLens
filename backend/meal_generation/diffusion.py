@@ -7,7 +7,7 @@ from diffusers import DPMSolverMultistepScheduler, StableDiffusionPipeline
 STEPS = 20   # DPM++ reaches the quality of the default 50-step scheduler in ~20 steps
 
 #choose a device when we need run the model
-def _device() -> str:
+def _device():
     if torch.cuda.is_available():
         return "cuda"
     if torch.backends.mps.is_available():  # Apple Silicon
@@ -15,13 +15,13 @@ def _device() -> str:
     return "cpu"
 
 # calculate total system RAM.
-def total_memory_gb() -> float:
+def total_memory_gb():
     return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 1024**3
 
 # whether to keep the image model loaded
 # NUTRILENS_KEEP_IMAGE_MODEL is 1（ keep the model）/ 0  release it
 #if the memeory< 16, release model(the model ~6 GB)
-def keep_model_loaded() -> bool:
+def keep_model_loaded():
     override = os.environ.get("NUTRILENS_KEEP_IMAGE_MODEL")
     if override is not None:
         return override == "1"
@@ -40,7 +40,7 @@ def load_image_model():
     return image_model
 
 #garbage collection and clear unused GPU memory caches
-def release_memory() -> None:
+def release_memory():
     gc.collect()
     if torch.backends.mps.is_available():
         torch.mps.empty_cache()
