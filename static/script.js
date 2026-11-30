@@ -68,6 +68,9 @@ function el(tag, className, text) {
     return node;
 }
 
+// The meal the user analysed most recently; it is sent along with chat and recommendation requests.
+let currentMeal = null;
+
 function renderEstimate(container, data) {
     if (!data.estimate) {
         const note = el("p", "status", data.estimate_error || "No estimate available.");
@@ -75,6 +78,7 @@ function renderEstimate(container, data) {
         container.replaceChildren(note);
         return;
     }
+    currentMeal = data.estimate;
     const {dish_name, items, totals, notes} = data.estimate;
     const card = el("section", "result-card");
     card.append(el("p", "result-dish", dish_name || "Meal estimate"));
@@ -108,34 +112,9 @@ function renderEstimate(container, data) {
         const advice = el("button", "nl-cta", "Get meal advice & image");
         advice.type = "button";
         advice.addEventListener("click", () => showAdvice(data.estimate));
-        parts.push(advice, saveControls(data.estimate));
+        parts.push(advice);
     }
     container.replaceChildren(...parts);
-}
-
-function saveControls(estimate) {
-    const wrap = el("div", "save-row");
-    const type = document.createElement("select");
-    type.setAttribute("aria-label", "Meal type");
-    ["breakfast", "lunch", "dinner", "snack"].forEach((name) => type.append(new Option(name, name)));
-    const save = document.createElement("button");
-    save.type = "button";
-    save.className = "secondary-action";
-    save.textContent = "Save to meal log";
-    const message = document.createElement("small");
-    save.addEventListener("click", async () => {
-        save.disabled = true;
-        message.textContent = "Saving…";
-        try {
-            await post("/api/v1/meals/from-estimate", {estimate, meal_type: type.value});
-            message.textContent = "Saved.";
-        } catch (error) {
-            message.textContent = error.message;
-            save.disabled = false;
-        }
-    });
-    wrap.append(type, save, message);
-    return wrap;
 }
 
 function nutritionText(v) {
@@ -201,7 +180,7 @@ coachForm.addEventListener("submit", async (event) => {
     status("coach-status", "Waiting for the coach…");
     try {
         const question = {content};
-        const response = await post("/api/v1/coach", {messages: [...coachMessages.slice(-10), question]});
+        const response = await post("/api/v1/coach", {messages: [...coachMessages.slice(-10), question], meal: currentMeal ? adviceLine(currentMeal) : ""});
         const {answer} = await response.json();
         coachMessages.push(question, {content: answer.slice(0, 4000)});
         appendCoachMessage("You", content);
@@ -345,7 +324,7 @@ recommendationForm.addEventListener("submit", (event) => {
         showFieldError(question, "recommendation-status", "Enter what you would like to eat.");
         return;
     }
-    requestRecommendation(question.value.trim(), byId("food-log").value);
+    requestRecommendation(question.value.trim(), currentMeal ? adviceLine(currentMeal) : "");
 });
 
 imageButton.addEventListener("click", async () => {
