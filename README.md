@@ -34,7 +34,7 @@ text  : ② BERT matches a standard food ─────► ③ LLM estimates po
 
 ### CNN weights
 
-The CNN (stage ①) uses the 309-class CWFood model when installed, otherwise the bundled 24-class model. To install the 309-class model:
+The CNN (stage ①) uses the 309-class CWFood model. Its weights are already in the repo; to re-download them:
 
 ```bash
 python scripts/setup_cwfood309.py

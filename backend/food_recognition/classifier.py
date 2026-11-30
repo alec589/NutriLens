@@ -4,9 +4,7 @@ This is the ONLY entry point the web app uses for image classification.
 It deliberately knows nothing about nutrition: the CNN only answers
 "what dish is this?". Portions and calories are estimated later by the LLM.
 
-Model choice (first one that loads wins):
-  1. CWFood-309  MobileNetV2 (309 Chinese + Western dishes)  -> weights/cwfood309/
-  2. NutriLens   MobileNetV2 (24 Food-101 US dishes)         -> weights/mobilenet_v2_food.pt
+Model: CWFood-309 MobileNetV2 (309 Chinese + Western dishes) -> weights/cwfood309/
 """
 
 from dataclasses import dataclass
@@ -55,21 +53,10 @@ def _load_cwfood309():
     return MODEL_NAME, probs, labels
 
 
-def _load_food101_24():
-    """Return (model_name, probs_fn, labels) for the 24-class US dish model."""
-    from backend.food_recognition.labels import DISH_CLASSES
-    from backend.food_recognition.torch_cnn import DEFAULT_TORCH_WEIGHTS_PATH, TorchFoodCNN
-
-    if not DEFAULT_TORCH_WEIGHTS_PATH.exists():
-        raise FileNotFoundError(DEFAULT_TORCH_WEIGHTS_PATH)
-    cnn = TorchFoodCNN(weights_path=DEFAULT_TORCH_WEIGHTS_PATH)
-    return cnn.MODEL_NAME, (lambda image: cnn.predict_proba(image)[0]), [d.name_en for d in DISH_CLASSES]
-
-
 class FoodClassifier:
     def __init__(self, loaders: Optional[List[Callable]] = None):
         errors = []
-        for loader in loaders or [_load_cwfood309, _load_food101_24]:
+        for loader in loaders or [_load_cwfood309]:
             try:
                 self.model_name, self._probs, self._labels = loader()
                 return
