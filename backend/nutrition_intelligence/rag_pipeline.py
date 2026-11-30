@@ -8,9 +8,12 @@ def build_prompt(question, food_log):
     # Search with the meals too, otherwise the same passages are retrieved for every food log.
     results = retrieve(f"{question}\n{food_log[-1000:]}")
 
-    context = "\n".join(
-        result["text"] for result in results
-    )
+    context = "\n\n".join(
+    f"Document ID: {result['document_id']}\n"
+    f"Title: {result['title']}\n"
+    f"Content: {result['text']}"
+    for result in results
+)
 
     prompt = f"""
 You are a nutrition assistant called NutriLens.
@@ -48,18 +51,30 @@ Do not assume portion sizes, calorie intake, allergies,
 or dietary restrictions that are not provided.
 """
 
-    return prompt
+    return prompt, results
 
 #connect rag and llm
 def run_rag(question, food_log):
 
-    prompt = build_prompt(question, food_log)
+    prompt, retrieved_documents = build_prompt(
+        question, food_log
+    )
 
     answer = generate_response(prompt)
 
     result = parse_json_reply(answer)
 
     result = validate_response(result)
+
+    result["references"] = [
+        {
+            "chunk_id": document["chunk_id"],
+            "document_id": document["document_id"],
+            "title": document["title"],
+            "score": document["score"]
+        }
+        for document in retrieved_documents
+    ]
 
     return result
 
@@ -89,3 +104,11 @@ if __name__ == "__main__":
 
     print("\nData Type:")
     print(type(result))
+
+    print("\nReferences:")
+
+    for reference in result["references"]:
+
+        print("\nDocument ID:", reference["document_id"])
+        print("Title:", reference["title"])
+        print("Score:", reference["score"])

@@ -1,3 +1,7 @@
+import json
+import numpy as np
+from pathlib import Path
+
 # Small curated knowledge base used by the retriever (general nutrition guidance, not medical advice).
 nutrition_knowledge = [
     "Chicken, eggs, fish, tofu, and beans are good sources of protein.",
@@ -16,3 +20,44 @@ nutrition_knowledge = [
     "High sodium intake is common in restaurant and packaged foods; fresh ingredients and herbs lower it.",
     "After a heavy or high-fat meal, balance the day with vegetables, lean protein, and water rather than skipping meals.",
 ]
+
+# Define data directory
+data_dir = (
+    Path(__file__).parent
+    / "corpus"
+    / "data"
+)
+
+
+def load_corpus():
+
+    corpus_path = data_dir / "nutrition_corpus.json"
+
+    with open(corpus_path, "r", encoding="utf-8") as f:
+        corpus = json.load(f)
+
+    return corpus
+
+
+def load_embeddings():
+
+    embeddings_path = data_dir / "nutrition_embeddings.npy"
+
+    embeddings = np.load(embeddings_path)
+
+    return embeddings
+
+if __name__ == "__main__":
+
+    corpus = load_corpus()
+
+    embeddings = load_embeddings()
+
+    print("Number of chunks:", len(corpus))
+    print("Embedding shape:", embeddings.shape)
+
+    print("Number of rows matches:",
+          len(corpus) == embeddings.shape[0])
+
+    print("Sample document:")
+    print(corpus[0])
