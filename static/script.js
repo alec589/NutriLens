@@ -286,6 +286,21 @@ function showRecommendation(value, source) {
     byId("recommendation-source").textContent = source;
     byId("meal-name").textContent = value.meal_name;
     byId("nutrition-advice").textContent = value.nutrition_advice;
+    const references = value.references || [];
+
+    byId("references-section").hidden = references.length === 0;
+
+    byId("references-list").replaceChildren(
+        ...references.map((reference) => {
+            const item = document.createElement("li");
+
+            item.textContent =
+                `${reference.title} (Similarity: ${Number(reference.score).toFixed(4)})`;
+
+            return item;
+        })
+    );
+    
     byId("ingredients").replaceChildren(...value.ingredients.map((ingredient) => {
         const item = document.createElement("li");
         item.textContent = ingredient;
