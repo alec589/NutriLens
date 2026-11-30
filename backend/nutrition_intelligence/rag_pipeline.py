@@ -1,12 +1,12 @@
-from retriever import retrieve
-from llm import generate_response
-import json
-from validator import validate_response
+from .retriever import retrieve
+from .llm import generate_response, parse_json_reply
+from .validator import validate_response
 
 # construct prompt
 def build_prompt(question, food_log):
 
-    results = retrieve(question)
+    # Search with the meals too, otherwise the same passages are retrieved for every food log.
+    results = retrieve(f"{question}\n{food_log[-1000:]}")
 
     context = "\n".join(
         result["text"] for result in results
@@ -57,7 +57,7 @@ def run_rag(question, food_log):
 
     answer = generate_response(prompt)
 
-    result = json.loads(answer)
+    result = parse_json_reply(answer)
 
     result = validate_response(result)
 

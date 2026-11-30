@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Identify a meal from a photo, estimate nutrition, and visualize a meal recommendation.">
+    <title>NutriLens</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="{{ url_for('static', filename='script.js') }}" defer></script>
+</head>
+<body>
+<div class="shell">
+    <nav class="nl-nav" aria-label="Main navigation">
+        <span class="nl-brand"><span class="nl-brand-mark" aria-hidden="true">◉</span>NutriLens</span>
+        <div class="nl-links">
+            <a href="#meal-analysis">Meal workspace</a>
+        </div>
+    </nav>
+    <section class="nl-hero">
+        <div>
+            <div class="nl-kicker">AI Food Recognition &amp; Nutrition</div>
+            <h1>What’s on your plate?</h1>
+            <p>Upload a meal photo to get suggested dish matches, or type the name of what you ate. Confirm the dish and enter your portion in grams to estimate calories, protein, carbs, and fat.</p>
+            <p>Have a question about what you ate or what to cook next? Tell the AI coach about your meals and preferences, then ask follow-up questions or get a meal recommendation.</p>
+        </div>
+        <figure class="nl-example">
+            <img src="{{ url_for('hero_photo') }}" alt="A rice bowl with golden tofu and broccoli">
+            <figcaption><strong>Tofu rice bowl</strong></figcaption>
+        </figure>
+    </section>
+    <main>
+        <section class="nl-section" id="meal-analysis">
+            <h2>Meal workspace</h2>
+            <div class="workspace-modes" role="group" aria-label="Meal workspace options">
+                <button type="button" aria-pressed="true" aria-controls="photo-mode">Food Analysis</button>
+                <button type="button" aria-pressed="false" aria-controls="text-mode">Type what you ate</button>
+                <button type="button" aria-pressed="false" aria-controls="coach-mode">AI coach</button>
+            </div>
+            <div id="photo-mode">
+                <div id="photo-drop-zone" class="drop-zone">
+                    <p>Upload or drop a meal photo</p>
+                    <div class="photo-pickers">
+                        <input id="meal-photo" type="file" accept=".jpg,.jpeg,.png,.webp" aria-describedby="photo-provider">
+                        <label for="meal-photo">Upload photo</label>
+                    </div>
+                    <small id="photo-provider">The CNN names the dish on this server, then your photo is sent to OpenAI to estimate portion and calories.</small>
+                </div>
+                <p id="photo-status" class="status" role="status"></p>
+                <div class="grid" id="photo-result" hidden>
+                    <div class="panel photo-panel">
+                        <img id="photo-preview" alt="Your uploaded meal">
+                        <p class="cnn-caption">CNN guesses (can be wrong). Tap one to force that dish:</p>
+                        <div id="cnn-candidates" class="cnn-candidates" aria-label="CNN dish suggestions"></div>
+                    </div>
+                    <div class="panel" id="photo-estimate"></div>
+                </div>
+            </div>
+            <div id="text-mode" hidden>
+                <form id="text-meal-form" class="panel" novalidate>
+                    <label for="typed-food">What did you eat?</label>
+                    <input id="typed-food" type="text" maxlength="150" required placeholder="e.g. Pulled pork sandwich">
+                    <label for="typed-grams">Portion in grams (optional)</label>
+                    <input id="typed-grams" type="number" min="1" step="any" placeholder="Leave empty to let the AI estimate">
+                    <button class="nl-cta" type="submit">Estimate nutrition</button>
+                    <p id="text-meal-status" class="status" role="status"></p>
+                    <div id="text-estimate"></div>
+                </form>
+            </div>
+            <div id="coach-mode" hidden>
+                <form id="coach-form" class="panel" novalidate>
+                    <div id="coach-messages" role="log" aria-label="Coach conversation"></div>
+                    <label for="coach-question">Ask about your meals</label>
+                    <textarea id="coach-question" rows="2" maxlength="1500" required placeholder="I had two slices of pizza. What could I have for dinner?"></textarea>
+                    <button class="nl-cta" type="submit">Send</button>
+                    <p id="coach-status" class="status" role="status"></p>
+                </form>
+                <h3>Meal recommendations</h3>
+                <form id="recommendation-form" class="panel" novalidate>
+                    <label for="question">What would you like to eat?</label>
+                    <textarea id="question" rows="2" maxlength="1500" required placeholder="Suggest a high-protein vegetarian dinner"></textarea>
+                    <label for="food-log">Recent meals or dietary preferences (optional)</label>
+                    <textarea id="food-log" rows="2" maxlength="6000"></textarea>
+                    <button class="nl-cta" type="submit">Get a recommendation</button>
+                </form>
+                <p id="recommendation-status" class="status" role="status"></p>
+                <div class="grid">
+                    <article class="panel">
+                        <p id="recommendation-source">Sample recommendation</p>
+                        <h3 id="meal-name"></h3>
+                        <h4>Ingredients</h4>
+                        <ul id="ingredients"></ul>
+                        <h4>Nutrition advice</h4>
+                        <p id="nutrition-advice"></p>
+                    </article>
+                    <section class="panel">
+                        <h3>Meal image</h3>
+                        <img id="generated-image" alt="Generated preview of the recommended meal" hidden>
+                        <button class="nl-cta" id="generate-image" type="button">Generate meal image</button>
+                        <p id="image-status" class="status" role="status"></p>
+                    </section>
+                </div>
+            </div>
+        </section>
+    </main>
+</div>
+</body>
+</html>

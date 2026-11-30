@@ -1,42 +1,25 @@
-from embedding import get_embedding
-from knowledge_base import nutrition_knowledge
+from .embedding import get_embedding
+from .knowledge_base import nutrition_knowledge
 from sklearn.metrics.pairwise import cosine_similarity
 
-document_embeddings = get_embedding(nutrition_knowledge)
+_document_embeddings = None
 
-# ensure encapsulation
-# choose top 3
+
 def retrieve(question, top_k=3):
+    """Return the top_k knowledge-base passages most similar to the question."""
+    global _document_embeddings
+    if _document_embeddings is None:
+        _document_embeddings = get_embedding(nutrition_knowledge)
 
-    query_embedding = get_embedding(question)
-
-    similarities = cosine_similarity(
-        [query_embedding],
-        document_embeddings
-    )
-
-    scores = similarities[0]
-
-    top_indices = scores.argsort()[::-1][:top_k]
-
-    results = []
-
-    for index in top_indices:
-        results.append({
-            "text": nutrition_knowledge[index],
-            "score": float(scores[index])
-        })
-
-    return results
+    scores = cosine_similarity([get_embedding(question)], _document_embeddings)[0]
+    return [
+        {"text": nutrition_knowledge[i], "score": float(scores[i])}
+        for i in scores.argsort()[::-1][:top_k]
+    ]
 
 
 if __name__ == "__main__":
-
-    question = input("Enter your question: ")
-
-    results = retrieve(question)
-
-    for result in results:
+    for result in retrieve(input("Enter your question: ")):
         print("Document:", result["text"])
         print("Score:", result["score"])
         print()
