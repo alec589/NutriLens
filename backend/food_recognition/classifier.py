@@ -1,11 +1,4 @@
-"""Stage ① — photo -> CNN -> top-K dish names.
-
-This is the ONLY entry point the web app uses for image classification.
-It deliberately knows nothing about nutrition: the CNN only answers
-"what dish is this?". Portions and calories are estimated later by the LLM.
-
-Model: CWFood-309 MobileNetV2 (309 Chinese + Western dishes) -> weights/cwfood309/
-"""
+"""use a CNN to return the top K dish names from a photo"""
 
 from dataclasses import dataclass
 from threading import Lock
@@ -27,8 +20,8 @@ class ClassifierUnavailable(RuntimeError):
     """No CNN weights/dependencies could be loaded."""
 
 
+# prepare model
 def _load_cwfood309():
-    """Return (model_name, probs_fn, labels) for the 309-class model."""
     import numpy as np
     import torch
     from torch.nn.functional import interpolate
@@ -45,9 +38,10 @@ def _load_cwfood309():
 
     @torch.inference_mode()
     def probs(image: ImageInput):
-        # Same preprocessing as the original CWFood repo: RGB, squash to 224x224, scale to [0,1], no mean/std.
+        # prepare the photo as a 224 x 224 RGB image with pixel values from 0 to 1.
         pixels = torch.from_numpy(np.array(load_pil_image(image))).permute(2, 0, 1).unsqueeze(0).float()
         pixels = interpolate(pixels, size=(224, 224), mode="bilinear", align_corners=False).round() / 255
+        # get one probability for each dish class.
         return model(pixels).softmax(dim=1)[0].numpy()
 
     return MODEL_NAME, probs, labels
@@ -64,8 +58,8 @@ class FoodClassifier:
                 errors.append(f"{loader.__name__}: {error}")
         raise ClassifierUnavailable("No CNN model could be loaded. " + " | ".join(errors))
 
+    #get the top dish predictions without repeating names
     def classify(self, image: ImageInput, top_k: int = 3) -> List[Prediction]:
-        """Return up to top_k distinct dish names, most likely first."""
         probs = self._probs(image)
         results: List[Prediction] = []
         seen = set()
