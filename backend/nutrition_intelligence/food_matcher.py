@@ -1,4 +1,4 @@
-"""Stage ② — typed text -> BERT sentence embedding -> closest standard food.
+""" typed text -> BERT sentence embedding -> closest standard food.
 
 Uses the same sentence-transformers model as the RAG retriever. If it is not
 installed, falls back to the NutritionDB string matching so the app still works.
@@ -30,7 +30,6 @@ def _build_index(db: NutritionDB):
 
 
 def match_food(text: str, db: Optional[NutritionDB] = None) -> dict:
-    """Return {"entry": FoodNutritionEntry|None, "score": float, "method": "bert"|"string"}."""
     global _index
     db = db or get_nutrition_db()
     try:

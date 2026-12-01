@@ -1,4 +1,4 @@
-"""Flask REST API for NutriLens Member A (Food Recognition, Nutrition Lookup & Meal Logging)."""
+# Flask REST API for NutriLens: photo / text meal analysis, nutrition lookup, AI coach, recommendations, meal images
 
 import io
 import os
@@ -20,12 +20,13 @@ from backend.pipeline import analyze_photo, analyze_text
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
+# a request problem whose message is safe to show to the client
 class BadRequest(ValueError):
-    """A request problem whose message is safe to show to the client."""
+    pass
 
 
+# create and configure the NutriLens Flask application and register all API routes
 def create_app(nutrition_db: Optional[NutritionDB] = None) -> Flask:
-    """Create and configure the Member A Flask application."""
     app = Flask(
         __name__,
         template_folder=str(PROJECT_ROOT / "templates"),
@@ -126,10 +127,10 @@ def create_app(nutrition_db: Optional[NutritionDB] = None) -> Flask:
             app.logger.exception("Nutrition coach failed")
             return jsonify(message="Could not answer your question. Try again."), 502
 
-    # ── Pipeline stages ①②③ (see backend/pipeline.py) ────────────────────────
+   
     @app.post("/api/v1/analyze/photo")
+    # CNN identifies the dish, then LLM estimates the meal. Form field `image`; optional `dish` is the CNN candidate the user clicked
     def analyze_photo_route():
-        """① CNN classify -> ③ LLM portion + calories. Form field `image`; optional `dish` overrides the CNN guess."""
         upload = request.files.get("image")
         if upload is None:
             raise BadRequest("Upload a meal photo.")
@@ -148,8 +149,8 @@ def create_app(nutrition_db: Optional[NutritionDB] = None) -> Flask:
             return jsonify(message="No CNN model is available. See the README to set one up."), 503
 
     @app.post("/api/v1/analyze/text")
+    # BERT matches the food name, then LLM estimates the meal. JSON: {"text": "...", "grams": 120 (optional)}
     def analyze_text_route():
-        """② BERT match -> ③ LLM portion + calories. JSON: {"text": "...", "grams": 120 (optional)}."""
         payload = request.get_json(silent=True)
         text = payload.get("text") if isinstance(payload, dict) else None
         grams = payload.get("grams") if isinstance(payload, dict) else None

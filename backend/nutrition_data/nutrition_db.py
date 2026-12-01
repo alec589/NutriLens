@@ -62,13 +62,13 @@ class NutritionDB:
                 alias_key = _norm(alias)
                 if alias_key and alias_key not in self._lookup:
                     self._lookup[alias_key] = (entry, "alias")
-
+     
+     #Return all nutrition database entries
     def list_all(self) -> List[FoodNutritionEntry]:
-        """Return all nutrition database entries."""
         return list(self.entries)
-
+    
     def get_food_with_match(self, food_name: str) -> Tuple[Optional[FoodNutritionEntry], str]:
-        """Resolve a food entry by key, English name, alias, or close fuzzy match."""
+       # Resolve a food entry by key, English name, alias, or close fuzzy match
         if not food_name or not food_name.strip():
             return None, "unmatched"
         raw_lower = food_name.strip().lower()
@@ -238,18 +238,17 @@ def get_nutrition_db() -> NutritionDB:
         _default_db = NutritionDB()
     return _default_db
 
-
+# convenience function returning matching nutrition entries as dicts
 def search_nutrition(query: str, limit: int = 10) -> List[dict]:
-    """Convenience function returning matching nutrition entries as dicts."""
+  
     return [entry.model_dump() for entry in get_nutrition_db().search(query, limit=limit)]
 
-
+# convenience function returning a single nutrition entry dict or None
 def get_nutrition_info(food_name: str) -> Optional[dict]:
-    """Convenience function returning a single nutrition entry dict or None."""
+   
     entry = get_nutrition_db().get_food(food_name)
     return entry.model_dump() if entry is not None else None
 
-
+#convenience function calculating meal nutrition and returning a dict
 def calculate_meal_nutrition(items: Sequence[Union[ConfirmedFoodItemInput, dict]]) -> dict:
-    """Convenience function calculating meal nutrition and returning a dict."""
     return get_nutrition_db().calculate_meal(items).model_dump()
