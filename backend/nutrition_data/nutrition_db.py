@@ -23,12 +23,12 @@ PORTION_MULTIPLIERS: Dict[str, float] = {
 }
 
 
-# Standardize food names for lookup.
+# clear food names for lookup
 def _norm(text: str):
     return " ".join(text.strip().lower().replace("-", " ").replace("_", " ").split())
 
 
-# Calculate the percentage of calories from each macronutrient.
+# calculate the share of calories from carbs, protein, and fat.
 def _compute_macro_percentages(carbs_g: float, protein_g: float, fat_g: float):
     carbs_kcal = max(carbs_g, 0.0) * 4.0
     protein_kcal = max(protein_g, 0.0) * 4.0
