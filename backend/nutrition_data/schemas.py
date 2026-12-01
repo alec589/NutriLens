@@ -24,8 +24,9 @@ class FoodNutritionEntry(BaseModel):
     serving_unit: str = "1 serving"
     per_100g: NutritionPer100g
 
- #User-confirmed food item and portion sent to calculation/save endpoints
+
 class ConfirmedFoodItemInput(BaseModel):
+    """User-confirmed food item and portion sent to calculation/save endpoints."""
 
     food_name: str = Field(..., min_length=1, description="Dish or ingredient name/key")
     grams: Optional[float] = Field(default=None, gt=0, description="Exact weight in grams")
