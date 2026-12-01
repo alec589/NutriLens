@@ -1,13 +1,5 @@
-"""The NutriLens pipeline in one place.
-
-  photo:  ① CNN classify  ──────────────► ③ LLM portion + calories ─┐
-  text :  ② BERT match to standard food ─► ③ LLM portion + calories ─┤
-                                                                     ▼
-          ③ LLM meal advice (recommendations API) ─► ④ diffusion meal image
-
-Stage ③-advice and ④ already live in nutrition_intelligence/rag_pipeline.py and
-meal_generation/diffusion.py; the web app calls them via /api/v1/recommendations
-and /api/v1/meal-image. This file wires up the first three stages.
+"""NutriLens pipeline: upload a meal photo (CNN identifies) or type a food name (BERT matches)
+to get a nutrition estimate (LLM estimates).
 """
 
 from typing import Optional
@@ -18,8 +10,9 @@ from backend.nutrition_intelligence.food_matcher import match_food
 from backend.nutrition_intelligence.llm import MissingOpenAIKey
 
 
-def _safe_estimate(**kwargs) -> dict:
-    """Run stage ③; never let an LLM problem hide the CNN / BERT result."""
+# when LLM estimate portion and calorie, if any error, return the error message instead of crashing
+# CNN / BERT result can still be shown
+def _safe_estimate(**kwargs):
     try:
         return {"estimate": estimate_meal(**kwargs), "estimate_error": None}
     except MissingOpenAIKey as error:
@@ -30,10 +23,11 @@ def _safe_estimate(**kwargs) -> dict:
         return {"estimate": None, "estimate_error": "The LLM could not estimate this meal. Try again."}
 
 
-def analyze_photo(image_bytes: bytes, dish: Optional[str] = None, top_k: int = 3) -> dict:
-    """① CNN -> ③ LLM. `dish` lets the user override the CNN's top-1 guess."""
+#CNN identify dish, then LLM estimates the meal; 
+# `dish` is the candidate the user clicked to replace the CNN's top-1 guess（the CNN guess is just a hint）
+def analyze_photo(image_bytes: bytes, dish: Optional[str] = None, top_k: int = 3):
     candidates = [{"name": p.name, "confidence": p.confidence} for p in get_classifier().classify(image_bytes, top_k)]
-    chosen = (dish or "").strip()  # only set when the user picked/typed a dish; the CNN guess is just a hint
+    chosen = (dish or "").strip()
     return {
         "model": get_classifier().model_name,
         "candidates": candidates,
@@ -42,9 +36,9 @@ def analyze_photo(image_bytes: bytes, dish: Optional[str] = None, top_k: int = 3
         **_safe_estimate(dish=chosen or None, cnn_candidates=candidates, photo=image_bytes),
     }
 
-
-def analyze_text(text: str, grams: Optional[float] = None) -> dict:
-    """② BERT match -> ③ LLM."""
+# BERT matches food name to afood, then LLM estimates the meal
+def analyze_text(text: str, grams: Optional[float] = None):
+    
     match = match_food(text)
     entry = match["entry"]
     reference = entry.model_dump() if entry else None

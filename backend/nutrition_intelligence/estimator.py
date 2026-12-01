@@ -1,10 +1,9 @@
-"""Stage ③ — LLM estimates portion size and calories.
-
-One function, `estimate_meal`, serves both input paths:
-  photo: CNN dish candidates + the photo itself  -> LLM
-  text : BERT-matched standard food (+ DB reference values) -> LLM
-Totals are summed here in Python, never trusted from the LLM.
-"""
+# LLM estimates portion size and calories.
+#
+# One function, `estimate_meal`, serves both input paths:
+#   photo: CNN dish candidates + the photo itself  -> LLM
+#   text : BERT-matched standard food (+ DB reference values) -> LLM
+# Totals are summed here in Python, never trusted from the LLM.
 
 import base64
 import io
@@ -43,13 +42,13 @@ def _number(value, upper: float) -> Optional[float]:
     return None
 
 
-def parse_estimate(answer: str) -> dict:
-    """Validate the LLM JSON and add totals. Raises ValueError on unusable output."""
+def parse_estimate(answer: str):
+    # Validate the LLM JSON and add totals. Raise ValueError if the output is unusable.
     return clean_estimate(parse_json_reply(answer))
 
 
-def clean_estimate(data) -> dict:
-    """Validate an estimate dict (from the LLM or from the browser) and recompute totals."""
+def clean_estimate(data):
+    # Validate an estimate dict (from the LLM or from the browser) and recompute totals.
     if not isinstance(data, dict) or not isinstance(data.get("items"), list):
         raise ValueError("LLM response has no items list")
 
@@ -84,7 +83,7 @@ def estimate_meal(
     photo: Optional[bytes] = None,
     reference: Optional[dict] = None,
     grams: Optional[float] = None,
-) -> dict:
+):
     """Ask the LLM for portion + calories.
 
     dish:           the dish name to estimate (CNN top-1 / user-chosen / typed text)
