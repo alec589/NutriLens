@@ -40,7 +40,7 @@ workspaceButtons.forEach((button) => {
 });
 
 function showAdvice(estimate) {
-    // Stage ④ entry: open the AI coach tab and recommend a next meal for this analysed meal.
+    // open the AI coach tab and recommend a next meal for this analysed meal.
     // The form fields are left untouched so the user's own typing is never mixed with this text.
     document.querySelector('[aria-controls="coach-mode"]').click();
     requestRecommendation(adviceQuestion(estimate), adviceLine(estimate), `Based on: ${estimate.dish_name || "your meal"}`);
@@ -195,7 +195,7 @@ coachForm.addEventListener("submit", async (event) => {
     }
 });
 
-// ① Photo path: CNN -> LLM estimate
+//  Photo path: CNN -> LLM estimate
 const photoDropZone = byId("photo-drop-zone");
 const photoInput = byId("meal-photo");
 const cnnCandidates = byId("cnn-candidates");
