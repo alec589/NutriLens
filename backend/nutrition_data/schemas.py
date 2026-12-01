@@ -1,10 +1,9 @@
-"""Pydantic schemas defining Member A's API and service data contracts."""
+"""Data shapes for the nutrition database and portion calculation."""
 
 from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field, field_validator
 
 
-MealType = Literal["breakfast", "lunch", "dinner", "snack"]
 PortionLabel = Literal["small", "medium", "large"]
 
 
@@ -94,63 +93,3 @@ class RecognitionResponse(BaseModel):
     top_k: int
     inference_time_ms: float
     candidates: List[RecognitionCandidate]
-
-
-class SaveMealRequest(BaseModel):
-    user_id: str = Field(default="default_user", min_length=1)
-    meal_type: MealType = "lunch"
-    eaten_at: Optional[str] = Field(
-        default=None,
-        description="ISO-8601 timestamp (e.g. 2026-11-26T12:30:00). Defaults to current local time.",
-    )
-    items: List[ConfirmedFoodItemInput] = Field(..., min_length=1)
-    image_path: Optional[str] = None
-    recognized_candidates: Optional[List[Dict[str, Any]]] = None
-    notes: Optional[str] = None
-
-
-class UpdateMealRequest(BaseModel):
-    meal_type: Optional[MealType] = None
-    eaten_at: Optional[str] = None
-    items: Optional[List[ConfirmedFoodItemInput]] = None
-    notes: Optional[str] = None
-
-
-class MealRecord(BaseModel):
-    id: str
-    user_id: str
-    meal_type: MealType
-    eaten_at: str
-    eaten_date: str
-    image_path: Optional[str] = None
-    recognized_candidates: List[Dict[str, Any]] = Field(default_factory=list)
-    items: List[CalculatedFoodItem]
-    totals: MacroSummary
-    notes: Optional[str] = None
-    created_at: str
-    updated_at: str
-
-
-class DailyNutritionSummary(BaseModel):
-    date: str
-    meal_count: int
-    calories_kcal: float
-    carbs_g: float
-    protein_g: float
-    fat_g: float
-    fiber_g: float
-    meals: List[Dict[str, Any]] = Field(default_factory=list)
-
-
-class WeeklyNutritionSummary(BaseModel):
-    user_id: str
-    start_date: str
-    end_date: str
-    days_count: int
-    logged_days: int
-    total_meals: int
-    weekly_totals: MacroSummary
-    daily_average: MacroSummary
-    daily_breakdown: List[DailyNutritionSummary]
-    top_dishes: List[Dict[str, Any]]
-    insights: List[str]

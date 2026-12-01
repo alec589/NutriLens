@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 from typing import Dict, List, Optional, Sequence, Tuple, Union
 
-from backend.meal_logging.schemas import (
+from backend.nutrition_data.schemas import (
     CalculatedFoodItem,
     ConfirmedFoodItemInput,
     FoodNutritionEntry,

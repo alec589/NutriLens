@@ -1,6 +1,6 @@
 """Tests for NutritionDB search, alias matching, and macro calculations."""
 
-from backend.meal_logging.nutrition_db import NutritionDB
+from backend.nutrition_data.nutrition_db import NutritionDB
 
 
 def test_search_us_dishes_and_ingredients():
