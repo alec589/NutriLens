@@ -1,3 +1,5 @@
+"""Image loading helper shared by the CNN classifiers."""
+
 import io
 from pathlib import Path
 from typing import Union
@@ -7,9 +9,9 @@ from PIL import Image, ImageOps
 
 ImageInput = Union[str, Path, bytes, io.BytesIO, Image.Image, np.ndarray]
 
-#load photos as RGB images
+
 def load_pil_image(image_input: ImageInput) -> Image.Image:
-    #Load an RGB PIL Image from path, raw bytes, file-like stream, PIL Image, or ndarray
+    """Load an RGB PIL Image from path, raw bytes, file-like stream, PIL Image, or ndarray."""
     if isinstance(image_input, Image.Image):
         img = ImageOps.exif_transpose(image_input)
         return img.convert("RGB")

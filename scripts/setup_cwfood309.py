@@ -1,4 +1,4 @@
-"""Download the CWFood model and extract its ordered labels"""
+"""Download the pinned CWFood checkpoint and extract its ordered labels."""
 
 import ast
 import hashlib
@@ -19,7 +19,7 @@ FILES = {
     "inference.py": "2c0845940604489b33202724f49bedaef2e67660e6c914a81216d9b5e4d516e4",
 }
 
-#download CNN weights and save dish names for photo recognition
+
 def main():
     TARGET.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=TARGET) as temporary:

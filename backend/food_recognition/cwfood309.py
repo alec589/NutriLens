@@ -1,4 +1,5 @@
-"""Define the MobileNetV2 network used to recognize 309 food classes"""
+"""Network definition for the original 309-class CWFood MobileNetV2 checkpoint (used by classifier.py)."""
+
 from pathlib import Path
 
 from torch import nn
