@@ -1,4 +1,4 @@
-"""Nutrition database query and portion-based macro calculation for NutriLens (Member A)."""
+"""Find nutrition data and calculate nutrients for a given portion."""
 
 from difflib import SequenceMatcher
 import json
@@ -23,11 +23,13 @@ PORTION_MULTIPLIERS: Dict[str, float] = {
 }
 
 
-def _norm(text: str) -> str:
+# Standardize food names for lookup.
+def _norm(text: str):
     return " ".join(text.strip().lower().replace("-", " ").replace("_", " ").split())
 
 
-def _compute_macro_percentages(carbs_g: float, protein_g: float, fat_g: float) -> Tuple[float, float, float]:
+# Calculate the percentage of calories from each macronutrient.
+def _compute_macro_percentages(carbs_g: float, protein_g: float, fat_g: float):
     carbs_kcal = max(carbs_g, 0.0) * 4.0
     protein_kcal = max(protein_g, 0.0) * 4.0
     fat_kcal = max(fat_g, 0.0) * 9.0

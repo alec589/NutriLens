@@ -1,1 +1,1 @@
-"""NutriLens backend package."""
+"""NutriLens backend package"""
