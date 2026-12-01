@@ -12,11 +12,9 @@ from pydantic import ValidationError
 
 from backend.food_recognition.classifier import ClassifierUnavailable
 from backend.food_recognition.preprocessing import load_pil_image
-from backend.meal_logging.meal_store import MealStore, get_meal_store
-from backend.meal_logging.nutrition_db import NutritionDB, get_nutrition_db
-from backend.meal_logging.schemas import ConfirmedFoodItemInput, SaveMealRequest, UpdateMealRequest
+from backend.nutrition_data.nutrition_db import NutritionDB, get_nutrition_db
+from backend.nutrition_data.schemas import ConfirmedFoodItemInput
 from backend.nutrition_intelligence.llm import MissingOpenAIKey, generate_response
-from backend.nutrition_intelligence.estimator import clean_estimate
 from backend.pipeline import analyze_photo, analyze_text
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -26,10 +24,7 @@ class BadRequest(ValueError):
     """A request problem whose message is safe to show to the client."""
 
 
-def create_app(
-    nutrition_db: Optional[NutritionDB] = None,
-    meal_store: Optional[MealStore] = None,
-) -> Flask:
+def create_app(nutrition_db: Optional[NutritionDB] = None) -> Flask:
     """Create and configure the Member A Flask application."""
     app = Flask(
         __name__,
@@ -39,7 +34,6 @@ def create_app(
     app.config["JSON_AS_ASCII"] = False
 
     db = nutrition_db or get_nutrition_db()
-    store = meal_store or get_meal_store()
     image_model = None
     image_lock = Lock()
 
@@ -210,7 +204,6 @@ def create_app(
                 "status": "ok",
                 "service": "nutrilens-member-a",
                 "nutrition_entries": len(db.list_all()),
-                "db_path": str(store.db_path),
             }
         )
 
@@ -241,102 +234,6 @@ def create_app(
         parsed_items = [ConfirmedFoodItemInput(**item) for item in raw_items]
         result = db.calculate_meal(parsed_items, exact_only=request.args.get("match") == "exact")
         return jsonify(result.model_dump())
-
-    @app.route("/api/v1/meals", methods=["POST"])
-    def meals_create():
-        payload = request.get_json(silent=True)
-        if not isinstance(payload, dict):
-            return jsonify({"error": "bad_request", "message": "JSON body required"}), 400
-        req = SaveMealRequest(**payload)
-        record = store.save_meal(req)
-        return jsonify(record.model_dump()), 201
-
-    @app.route("/api/v1/meals/from-estimate", methods=["POST"])
-    def meals_from_estimate():
-        """Save an LLM estimate returned by /api/v1/analyze/* as a meal record."""
-        payload = request.get_json(silent=True)
-        if not isinstance(payload, dict):
-            raise BadRequest("JSON body required")
-        try:
-            estimate = clean_estimate(payload.get("estimate"))
-        except ValueError:
-            raise BadRequest("The estimate is not valid.") from None
-        record = store.save_estimate(
-            estimate,
-            meal_type=payload.get("meal_type", "lunch"),
-            user_id=payload.get("user_id", "default_user"),
-        )
-        return jsonify(record.model_dump()), 201
-
-    @app.route("/api/v1/meals", methods=["GET"])
-    def meals_list():
-        user_id = request.args.get("user_id", "default_user")
-        start_date = request.args.get("start_date")
-        end_date = request.args.get("end_date")
-        meal_type = request.args.get("meal_type")
-        days_raw = request.args.get("days")
-        limit_raw = request.args.get("limit", "100")
-
-        days = int(days_raw) if days_raw is not None else (7 if not start_date and not end_date else None)
-        limit = max(1, min(int(limit_raw), 500))
-        records = store.list_meals(
-            user_id=user_id,
-            start_date=start_date,
-            end_date=end_date,
-            days=days,
-            meal_type=meal_type,
-            limit=limit,
-        )
-        return jsonify({"count": len(records), "meals": [r.model_dump() for r in records]})
-
-    @app.route("/api/v1/meals/weekly-summary", methods=["GET"])
-    def meals_weekly_summary():
-        user_id = request.args.get("user_id", "default_user")
-        end_date = request.args.get("end_date")
-        days = int(request.args.get("days", "7"))
-        summary = store.get_weekly_summary(user_id=user_id, end_date=end_date, days=days)
-        return jsonify(summary.model_dump())
-
-    @app.route("/api/v1/meals/rag-context", methods=["GET"])
-    def meals_rag_context():
-        user_id = request.args.get("user_id", "default_user")
-        end_date = request.args.get("end_date")
-        days = int(request.args.get("days", "7"))
-        food_log = store.format_food_log_for_rag(user_id=user_id, days=days, end_date=end_date)
-        summary = store.get_weekly_summary(user_id=user_id, end_date=end_date, days=days)
-        return jsonify(
-            {
-                "user_id": user_id,
-                "days": days,
-                "food_log": food_log,
-                "summary": summary.model_dump(),
-            }
-        )
-
-    @app.route("/api/v1/meals/<meal_id>", methods=["GET"])
-    def meals_get(meal_id: str):
-        record = store.get_meal(meal_id)
-        if record is None:
-            return jsonify({"error": "not_found", "message": f"Meal record not found: {meal_id}"}), 404
-        return jsonify(record.model_dump())
-
-    @app.route("/api/v1/meals/<meal_id>", methods=["PUT"])
-    def meals_update(meal_id: str):
-        payload = request.get_json(silent=True)
-        if not isinstance(payload, dict):
-            return jsonify({"error": "bad_request", "message": "JSON body required"}), 400
-        req = UpdateMealRequest(**payload)
-        record = store.update_meal(meal_id, req)
-        if record is None:
-            return jsonify({"error": "not_found", "message": f"Meal record not found: {meal_id}"}), 404
-        return jsonify(record.model_dump())
-
-    @app.route("/api/v1/meals/<meal_id>", methods=["DELETE"])
-    def meals_delete(meal_id: str):
-        deleted = store.delete_meal(meal_id)
-        if not deleted:
-            return jsonify({"error": "not_found", "message": f"Meal record not found: {meal_id}"}), 404
-        return jsonify({"deleted": True, "id": meal_id})
 
     return app
 

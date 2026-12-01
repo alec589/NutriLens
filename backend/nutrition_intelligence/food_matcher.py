@@ -8,8 +8,8 @@ from threading import Lock
 from typing import List, Optional
 
 from backend.nutrition_intelligence.embedding import get_model
-from backend.meal_logging.nutrition_db import NutritionDB, get_nutrition_db
-from backend.meal_logging.schemas import FoodNutritionEntry
+from backend.nutrition_data.nutrition_db import NutritionDB, get_nutrition_db
+from backend.nutrition_data.schemas import FoodNutritionEntry
 
 MIN_SCORE = 0.75  # cosine similarity below this = "no standard food matches"
 

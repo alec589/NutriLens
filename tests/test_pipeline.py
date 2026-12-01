@@ -92,27 +92,6 @@ def test_text_route_validation():
     assert client.post("/api/v1/analyze/text", json={"text": "rice", "grams": -1}).status_code == 400
 
 
-def test_save_estimate_to_meal_log(tmp_path):
-    from backend.meal_logging.meal_store import MealStore
-
-    app = create_app(meal_store=MealStore(db_path=tmp_path / "t.db"))
-    client = app.test_client()
-    estimate = estimator.parse_estimate(LLM_JSON)
-    resp = client.post("/api/v1/meals/from-estimate", json={"estimate": estimate, "meal_type": "dinner", "user_id": "u1"})
-    assert resp.status_code == 201
-    assert resp.get_json()["totals"]["calories_kcal"] == 339.0
-    log = client.get("/api/v1/meals/rag-context?user_id=u1").get_json()["food_log"]
-    assert "rice" in log and "339" in log
-
-
-def test_from_estimate_rejects_bad_input(tmp_path):
-    from backend.meal_logging.meal_store import MealStore
-
-    client = create_app(meal_store=MealStore(db_path=tmp_path / "t.db")).test_client()
-    assert client.post("/api/v1/meals/from-estimate", json={"estimate": "nope"}).status_code == 400
-    assert client.post("/api/v1/meals/from-estimate", json={"estimate": {"items": []}}).status_code == 400
-
-
 def test_no_wildcard_cors():
     resp = create_app().test_client().get("/api/v1/health")
     assert "Access-Control-Allow-Origin" not in resp.headers
