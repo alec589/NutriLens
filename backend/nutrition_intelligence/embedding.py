@@ -16,6 +16,6 @@ def get_model():
             _model = SentenceTransformer(MODEL_NAME)
         return _model
 
-
+# encode() can encapsulate tokenization, embedding and normalization
 def get_embedding(text):
     return get_model().encode(text)

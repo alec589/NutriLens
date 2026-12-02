@@ -2,11 +2,11 @@ from .embedding import get_embedding
 from .knowledge_base import load_corpus, load_embeddings
 from sklearn.metrics.pairwise import cosine_similarity
 
+#load corpus and embedding, for reuse
 corpus = load_corpus()
-
 document_embeddings = load_embeddings()
 
-
+#calculate cosine similarity, choose top3
 def retrieve(question, top_k=3):
 
     query_embedding = get_embedding(question)

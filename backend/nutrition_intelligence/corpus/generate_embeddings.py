@@ -3,7 +3,7 @@ from pathlib import Path
 from sentence_transformers import SentenceTransformer
 import numpy as np
 
-# Load processed corpus
+# load processed corpus
 corpus_path = (
     Path(__file__).parent
     / "data"
@@ -13,7 +13,7 @@ corpus_path = (
 with open(corpus_path, "r", encoding="utf-8") as f:
     corpus = json.load(f)
 
-# Extract text
+# Extract text, only embedding text
 texts = [
     document["text"]
     for document in corpus
@@ -25,10 +25,10 @@ print("Total texts:", len(texts))
 print("\nSample text:")
 print(texts[0])
 
-# Load pretrained embedding model
+# load pretrained embedding model
 model = SentenceTransformer("all-MiniLM-L6-v2")
 
-# Generate embeddings
+# generate embeddings
 embeddings = model.encode(
     texts,
     batch_size=32,

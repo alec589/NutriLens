@@ -1,9 +1,3 @@
-""" typed text -> BERT sentence embedding -> closest standard food.
-
-Uses the same sentence-transformers model as the RAG retriever. If it is not
-installed, falls back to the NutritionDB string matching so the app still works.
-"""
-
 from threading import Lock
 from typing import List, Optional
 
@@ -11,10 +5,13 @@ from backend.nutrition_intelligence.embedding import get_model
 from backend.nutrition_data.nutrition_db import NutritionDB, get_nutrition_db
 from backend.nutrition_data.schemas import FoodNutritionEntry
 
-MIN_SCORE = 0.75  # cosine similarity below this = "no standard food matches"
+# consine similarity score threshold
+# below this = "no standard food matches"
+MIN_SCORE = 0.75
 
+# (model, texts, entries, embeddings)
 _lock = Lock()
-_index = None  # (model, texts, entries, embeddings)
+_index = None  
 
 
 def _build_index(db: NutritionDB):
@@ -44,4 +41,5 @@ def match_food(text: str, db: Optional[NutritionDB] = None) -> dict:
         return {"entry": entries[best] if score >= MIN_SCORE else None, "score": round(score, 3), "method": "bert"}
     except ImportError:
         entry, how = db.get_food_with_match(text)
+        # fall back to string matching if embedding is not available
         return {"entry": entry, "score": 1.0 if how in {"key", "exact_en", "alias"} else 0.7, "method": "string"}
