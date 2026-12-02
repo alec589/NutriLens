@@ -17,6 +17,7 @@ from backend.nutrition_intelligence.llm import generate_response, parse_json_rep
 
 NUTRIENTS = ("calories_kcal", "protein_g", "carbs_g", "fat_g")
 
+#prompt template
 PROMPT = """You are NutriLens's nutrition estimator.
 {context}
 Estimate the portion size (grams) and nutrition of everything that is eaten.
@@ -42,13 +43,12 @@ def _number(value, upper: float) -> Optional[float]:
     return None
 
 
+# Validate the LLM JSON and add totals. Raise ValueError if the output is unusable.
 def parse_estimate(answer: str):
-    # Validate the LLM JSON and add totals. Raise ValueError if the output is unusable.
     return clean_estimate(parse_json_reply(answer))
 
-
+# Validate an estimate dict (from the LLM or from the browser) and recompute totals.
 def clean_estimate(data):
-    # Validate an estimate dict (from the LLM or from the browser) and recompute totals.
     if not isinstance(data, dict) or not isinstance(data.get("items"), list):
         raise ValueError("LLM response has no items list")
 

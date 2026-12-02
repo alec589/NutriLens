@@ -10,6 +10,7 @@ dataset = load_dataset(
     split="corpus"
 )
 
+# conver into pandas for following processing
 df = dataset.to_pandas()
 
 print("Before cleaning:", len(df))
@@ -57,6 +58,7 @@ print("Documents exceeding 256 tokens:", over_limit)
 print("Percentage exceeding limit:",
       over_limit / len(token_counts) * 100)
 
+# result record: 74.31% of documents exceeds 256 tokens, so we need chunking
 # Document chunking
 def chunk_text(text, chunk_size=200, overlap=40):
 
@@ -111,6 +113,7 @@ print("\nSample chunk:")
 print(processed_corpus[0])
 
 # Validate chunk length
+# result record: no invalid chunk size, the max chunk length is 205
 chunk_lengths = [
     len(tokenizer.encode(
         chunk["text"],
@@ -133,8 +136,7 @@ invalid_chunks = sum(
 
 print("Chunks exceeding 256 tokens:", invalid_chunks)
 
-# Save processed corpus
-
+# Save processed corpus into data file
 output_path = (
     Path(__file__).parent
     / "data"

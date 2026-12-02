@@ -2,7 +2,7 @@ import json
 import numpy as np
 from pathlib import Path
 
-# Small curated knowledge base used by the retriever (general nutrition guidance, not medical advice).
+# only for test
 nutrition_knowledge = [
     "Chicken, eggs, fish, tofu, and beans are good sources of protein.",
     "Whole grains such as oats and brown rice provide dietary fiber and carbohydrates.",
@@ -21,13 +21,13 @@ nutrition_knowledge = [
     "After a heavy or high-fat meal, balance the day with vegetables, lean protein, and water rather than skipping meals.",
 ]
 
-# Define data directory
+
+# load corpus
 data_dir = (
     Path(__file__).parent
     / "corpus"
     / "data"
 )
-
 
 def load_corpus():
 
@@ -47,6 +47,7 @@ def load_embeddings():
 
     return embeddings
 
+# for test
 if __name__ == "__main__":
 
     corpus = load_corpus()
