@@ -5,7 +5,7 @@ from .validator import validate_response
 # construct prompt
 def build_prompt(question, food_log):
 
-    # Search with the meals too, otherwise the same passages are retrieved for every food log.
+    # combine user question, retriever, and meal log
     results = retrieve(f"{question}\n{food_log[-1000:]}")
 
     context = "\n\n".join(
